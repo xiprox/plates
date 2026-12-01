@@ -107,6 +107,14 @@ fn icon(name: &str) -> Option<String> {
                 r#"<g {STROKE} stroke-width="2"><circle cx="6" cy="5.5" r="2.4"/><circle cx="6" cy="18.5" r="2.4"/><circle cx="18" cy="12" r="2.4"/><path d="M6 7.9v8.2"/><path d="M6 7.9c0 2.4 2.5 4.1 5.5 4.1h4.1"/></g>"#
             ),
         ),
+        // A pencil: its body from the point at the bottom left up to its rounded end, and the
+        // line where the end meets the body.
+        "pencil.svg" => svg(
+            "0 0 24 24",
+            format!(
+                r#"<g {STROKE} stroke-width="1.8"><path d="M4.5 19.5l1-4.4L15.6 5a2.1 2.1 0 0 1 3.4 3.4L8.9 18.5z"/><path d="M13.6 7l3.4 3.4"/></g>"#
+            ),
+        ),
         "plus.svg" => svg(
             "0 0 24 24",
             format!(r#"<path d="M12 5v14M5 12h14" {STROKE} stroke-width="1.8"/>"#),

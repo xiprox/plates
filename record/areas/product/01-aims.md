@@ -20,7 +20,8 @@ When two choices are otherwise even, Plates takes the calmer one, because it's m
   The one sound is a soft tone as a timer runs out, which a bell on the rack turns off ([02-tiles](../rack/02-tiles.md#the-timer), user, 2026-11-17).
 - **The rack never gets in the way.**
   You throw it aside or dock it to a side edge, and clicking it never takes your keyboard focus ([01-window](../rack/01-window.md)).
-- **Adding a tile takes a hotkey, a name, and Enter.**
+- **A new session is a keypress away, and a tile of your own a click, a name, and Enter.**
+  The hotkey opens the Claude desktop app's page for a new session, and the pencil at the rack's bottom adds your own tile ([02-tiles](../rack/02-tiles.md#starting-a-session), user, 2026-12-01).
 - **It's light enough to leave running all day** ([decision 001](../../decisions/001-rust-and-gpui.md)).
 - **It runs on Windows and macOS.**
 

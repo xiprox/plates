@@ -3,7 +3,7 @@
 ```text
 Purpose:     How Plates learns what each Claude Code session is doing, and how it opens and answers one.
 Depends on:  02-tiles (../rack/02-tiles.md), for the states a session tile shows.
-Decides:     Which hook events Plates listens to and what each does to a tile, which background tasks keep a tile working, how Plates follows the app's plan for a request, where a tile's title and summary come from, which session started a session, which tile a session keeps when the app moves it to a new Claude Code session, what happens to a session the app archives, how Plates answers a wrap-up's choice, how the hooks get installed and reach Plates, and what clicking a session tile opens.
+Decides:     Which hook events Plates listens to and what each does to a tile, which background tasks keep a tile working, how Plates follows the app's plan for a request, where a tile's title and summary come from, which session started a session, which tile a session keeps when the app moves it to a new Claude Code session, what happens to a session the app archives, how Plates answers a wrap-up's choice, how the hooks get installed and reach Plates, what clicking a session tile opens, and what the wide phantom tile, the hotkey, and a session tile's "New session here" open.
 ```
 
 Claude Code runs a small program, `plates-hook`, for each session's hook events, and `plates-hook` forwards each event to a receiver Plates runs on `127.0.0.1`, which turns it into a change to a session tile.
@@ -244,6 +244,17 @@ So on a tile's click, Plates makes itself the active app, waits up to 300ms for 
 The Claude app was in front within 100ms, and your typing went to it ([rack log](../rack/log.md#2026-11-16-on-a-mac-a-tiles-click-hands-the-keyboard-to-the-claude-app-once-plates-makes-itself-active-and-yields-to-it)).
 Opening the link through the `open` command, or through `NSWorkspace` without Plates being active, showed the session while the rack kept the keyboard (same entry).
 Before macOS 14, which brought yielding, Plates asks for the app to be activated without yielding.
+
+## Starting a new session
+
+The wide [phantom tile](../rack/02-tiles.md#starting-a-session) at the rack's bottom, and the hotkey, open `claude://code/new`, the app's link to its page for a new Claude Code session (documented, [Open an SSH session from a link](https://code.claude.com/docs/en/desktop.md#open-an-ssh-session-from-a-link), as of 2026-12-01).
+The "New session here" row in a session tile's menu opens the same link with the session's folder as `folder`, such as `claude://code/new?folder=/Users/<user>/dev/plates`.
+On macOS, the app maps each `folder` that is `<repo>/.claude/worktrees/<name>`, or a folder below it, to `<repo>`, keeps any other as it came, and passes each to the new-session page (read in the Claude desktop app 6.28899.6 for macOS, app.asar, `.vite/build/index.chunk-nq69RXOm.js`, the `claude://` link handler and `e6i`; [hooks log](log.md#2026-12-01-the-apps-new-session-link-takes-a-folder-and-maps-a-worktrees-folder-to-its-repository)).
+So a worktree session's row asks the page for its repository rather than the worktree.
+`folder` is undocumented, so an update to the app can change it.
+We haven't clicked the phantom tile, pressed the hotkey, or clicked the row, so whether the page opens, and whether it shows the folder chosen, is unverified on macOS and on Windows until each is tried.
+Plates opens the link as [Opening a session](#opening-a-session) says, so after a click on the phantom tile or the row, the app comes forward as it does for a tile's click.
+After the hotkey, the last input went to another app, so whether the app comes forward is unverified until a press with another app in front shows it, on Windows and on macOS.
 
 ## Answering a wrap-up
 

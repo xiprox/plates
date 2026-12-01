@@ -130,7 +130,7 @@ unsafe extern "system" fn subclass_proc(
         // draws without a title bar. The frame is invisible but takes clicks, and it would hold
         // a docked rack 8px off the screen edge, so the whole window is the client area.
         WM_NCCALCSIZE if wparam.0 != 0 => return LRESULT(0),
-        // The new-tile shortcut, which `watch_hotkey` registers on this window.
+        // The new-session shortcut, which `watch_hotkey` registers on this window.
         WM_HOTKEY if wparam.0 == HOTKEY_ID as usize => {
             if let Some(tx) = HOTKEY.get() {
                 let _ = tx.try_send(());
@@ -406,7 +406,7 @@ static FOREGROUND: OnceLock<async_channel::Sender<()>> = OnceLock::new();
 static HOTKEY: OnceLock<async_channel::Sender<()>> = OnceLock::new();
 const HOTKEY_ID: i32 = 1;
 
-/// Registers Ctrl + Shift + Space, the shortcut for a new tile, for the whole system, on the
+/// Registers Ctrl + Shift + Space, the shortcut for a new session, for the whole system, on the
 /// rack's window, whose subclass hands each press to the receiver this returns. It returns `None`
 /// when Windows refuses it, as when another program holds the shortcut.
 /// (documented, https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey)

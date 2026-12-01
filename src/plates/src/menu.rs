@@ -66,6 +66,14 @@ pub enum TakeOff {
     Remove,
 }
 
+impl TakeOff {
+    /// Whether the menu is a session tile's, whose first row opens a new session in its folder,
+    /// rather than your own tile's.
+    pub fn on_session(self) -> bool {
+        self != TakeOff::Remove
+    }
+}
+
 impl MenuKind {
     pub fn height(self) -> f32 {
         match self {
@@ -75,7 +83,10 @@ impl MenuKind {
             // A 6px pad top and bottom, four 32px rows, and a 1px border.
             MenuKind::Rack { .. } => 141.,
             // A 6px pad top and bottom, a 32px row each, and a 1px border.
-            MenuKind::Tile(_, read, _) => 14. + 32. * (1 + usize::from(read.is_some())) as f32,
+            MenuKind::Tile(_, read, take_off) => {
+                let rows = 1 + usize::from(read.is_some()) + usize::from(take_off.on_session());
+                14. + 32. * rows as f32
+            }
             // A 6px pad top and bottom, a 23px heading, a 32px row per tile, and a 1px border.
             MenuKind::Snoozed { count } => 37. + 32. * count as f32,
             // The same with a 27px heading, which holds the Clear all button, and rows up to
@@ -535,6 +546,18 @@ impl MenuView {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut items = Vec::new();
+        if take_off.on_session() {
+            items.push(
+                Self::row("new-session", "New session here")
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.rack
+                            .update(cx, |rack, cx| rack.new_session(Some(tile), cx))
+                            .ok();
+                        this.close(window, cx);
+                    }))
+                    .into_any_element(),
+            );
+        }
         if let Some(read) = read {
             let label = if read {
                 "Mark as read"

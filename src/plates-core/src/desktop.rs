@@ -89,6 +89,35 @@ pub fn session_link(app_id: &str) -> Option<String> {
     valid.then(|| format!("claude://code/continue?session={app_id}"))
 }
 
+/// The link that opens the app's page for a new Claude Code session, `claude://code/new`, with
+/// `folder` chosen for the session when there's one, as in `claude://code/new?folder=/Users/x/app`.
+/// The app takes a folder inside a worktree, `<repo>/.claude/worktrees/<name>`, as the
+/// repository's own, so a new session from a worktree session's tile opens on its project (read in
+/// the Claude desktop app 6.28899.6 for macOS, app.asar, its `claude://` link handler and the
+/// function it maps a worktree's folder with).
+pub fn new_session_link(folder: Option<&Path>) -> String {
+    // An event without a `cwd` leaves a session's folder empty, and the app passes a relative
+    // folder on unmapped, so only an absolute one goes in the link.
+    match folder.filter(|f| f.is_absolute()).and_then(Path::to_str) {
+        Some(folder) => format!("claude://code/new?folder={}", query_value(folder)),
+        None => "claude://code/new".to_string(),
+    }
+}
+
+// `text` as a value in a link's query, with each byte but a letter, a digit, or one of - . _ ~ /
+// written as %XX, so a folder's spaces, and Windows' \ and :, reach the app as they are.
+fn query_value(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for b in text.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~' | b'/') {
+            out.push(char::from(b));
+        } else {
+            out.push_str(&format!("%{b:02X}"));
+        }
+    }
+    out
+}
+
 /// Finds and reads the app's file for a Claude Code session ID.
 pub struct AppSessions {
     folder: Option<PathBuf>,
@@ -265,6 +294,25 @@ mod tests {
 
     fn title(sessions: &mut AppSessions, session_id: &str) -> Option<String> {
         sessions.get(session_id).and_then(|s| s.title)
+    }
+
+    #[test]
+    fn a_new_session_link_carries_its_folder_as_a_query_value() {
+        assert_eq!(new_session_link(None), "claude://code/new");
+        assert_eq!(
+            new_session_link(Some(Path::new("/Users/x/dev/my app"))),
+            "claude://code/new?folder=/Users/x/dev/my%20app"
+        );
+        assert_eq!(
+            new_session_link(Some(Path::new("/dev/a+b#c%d&e/çay"))),
+            "claude://code/new?folder=/dev/a%2Bb%23c%25d%26e/%C3%A7ay"
+        );
+        assert_eq!(new_session_link(Some(Path::new(""))), "claude://code/new");
+        #[cfg(windows)]
+        assert_eq!(
+            new_session_link(Some(Path::new(r"C:\dev\app"))),
+            "claude://code/new?folder=C%3A%5Cdev%5Capp"
+        );
     }
 
     #[test]

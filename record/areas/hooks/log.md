@@ -2,6 +2,22 @@
 
 What we found about Claude Code's hooks and the Claude desktop app, newest entry first.
 
+
+## 2026-12-01: The app's new-session link takes a folder, and maps a worktree's folder to its repository
+
+**Asked:** can a session tile's menu open a new session in the session's project, through the app's `claude://code/new` link?
+
+**Expected:** yes, since for the [2026-11-15 entry](#2026-11-15-no-supported-channel-puts-a-message-into-a-claude-desktop-app-session) we read `folder` among the parameters `code/new` reads in the Windows app 5.11492.5.0 ([results/2026-11-15-input-channels.txt](results/2026-11-15-input-channels.txt)).
+
+**Found:** in the Claude desktop app 6.28899.6 for macOS, the `claude://` link handler's branch for `code/new` reads every `folder` in the link, along with `q` or `prompt`, and navigates to the new-session page with `q`, each folder, and `src=external` (read in app.asar, `.vite/build/index.chunk-nq69RXOm.js`, the handler that logs `claudeURLHandler: unrecognized code path`; [results/2026-12-01-new-session-link.txt](results/2026-12-01-new-session-link.txt)).
+It reads `file` too, but only to report whether the link had one.
+Before it passes a folder on, the minified `e6i` maps an absolute folder that is `<repo>/.claude/worktrees/<name>`, or lies below it, to `<repo>`, and keeps any other as it came.
+We haven't opened such a link, so whether the page shows the folder chosen is unverified.
+
+**Changed:** the rack's wide phantom tile and the hotkey open `claude://code/new`, and a session tile's menu has "New session here", which opens the same link with the session's folder as `folder`.
+
+**Affects:** [01-claude-code-hooks](01-claude-code-hooks.md#starting-a-new-session), and [02-tiles](../rack/02-tiles.md#starting-a-session)'s phantom tiles and tile menu.
+
 ## 2026-11-27: The Claude desktop app's file says whether the app archived the session
 
 **Asked:** can Plates tell that the Claude desktop app archived a session, so a session's tile can leave the rack when you, or another session, archive it in the app?

@@ -3,7 +3,7 @@
 ```text
 Purpose:     What each tile in the rack shows, and how you act on it.
 Depends on:  01-window (01-window.md), and 01-claude-code-hooks (../hooks/01-claude-code-hooks.md) for where a session's state comes from.
-Decides:     The tiles' layout and states, marking a turn read or unread, the hover card, the timer, its tone, and snoozing, the archive, how a tile asks for attention, adding, renaming, and removing tiles, the hotkey, what Plates saves, and the tiles' colors and type.
+Decides:     The tiles' layout and states, marking a turn read or unread, the hover card, the timer, its tone, and snoozing, the archive, how a tile asks for attention, starting a session from the rack, adding, renaming, and removing tiles, the hotkey, what Plates saves, and the tiles' colors and type.
 ```
 
 A tile is one 60px row of the rack: a session tile for each Claude Code session, and your own tiles for anything else you want kept in view.
@@ -53,6 +53,7 @@ On every tile, the marker on the left is its status, and the timer slot on the r
   [01-claude-code-hooks](../hooks/01-claude-code-hooks.md#background-tasks) says which tasks count.
 - On Windows, clicking a session tile opens that session in the Claude desktop app, and clicking the tile of a session the app doesn't keep, such as one in a terminal, does nothing ([01-claude-code-hooks](../hooks/01-claude-code-hooks.md#opening-a-session)).
 - Right-clicking a tile's text opens its menu, in a popup at the pointer like the timer's menu (user, 2026-11-16).
+  On a session's tile, the menu's first row, "New session here", opens the Claude desktop app's page for a new session with the session's folder chosen, as [01-claude-code-hooks](../hooks/01-claude-code-hooks.md#starting-a-new-session) says (user, 2026-12-01).
   Its last row takes the tile off the rack: "Dismiss" on a session's tile, "Clear" on an ended session's, and "Remove" on your own (user, 2026-11-27).
   On a tile at your turn, unread, or done, a row above it marks the turn.
   On a turn you haven't read, the row is "Mark as read", which marks the turn read as opening the session would, and leaves the session closed.
@@ -150,13 +151,22 @@ From the top, the card shows:
   If the button doesn't show, the session stays open for you to answer there.
 - A session whose file in the app Plates can't read has no title Plates can match, so the card only names its choices.
 
+## Starting a session
+
+The rack's last row holds two phantom tiles, drawn as dashed outlines: a wide one that opens the Claude desktop app's page for a new Claude Code session, and a square one at its right, 6px from it, that adds [a tile of your own](#your-own-tiles).
+The wide one takes the row's left and most of its width, since you start sessions far more often than you add a tile of your own (user, 2026-12-01).
+
+- The wide phantom tile shows a +, "New session", and the hotkey's name, fainter.
+  Clicking it, or pressing the hotkey from any app, opens the Claude desktop app's page for a new Claude Code session, as [01-claude-code-hooks](../hooks/01-claude-code-hooks.md#starting-a-new-session) says, and leaves the rack where it is.
+- The hotkey is Ctrl + Shift + Space on Windows and ⌃⇧Space on macOS, registered for the whole system, through `RegisterHotKey` on Windows and Carbon's `RegisterEventHotKey` on macOS, which needs no Accessibility permission (documented, [RegisterHotKey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey), [RegisterEventHotKey](https://developer.apple.com/documentation/carbon/1514524-registereventhotkey), as of 2026-11-16).
+  If another app already holds the shortcut, Plates logs that and goes on without it.
+- A session tile's menu opens the same page with that session's folder chosen, as [Session tiles](#session-tiles) says.
+
 ## Your own tiles
 
 - Your own tile has a gray square marker and a title, and shows no time except a timer you start ([01-aims](../product/01-aims.md#non-goals)).
-- The hotkey for a new tile is Ctrl + Shift + Space on Windows and ⌃⇧Space on macOS, registered for the whole system, through `RegisterHotKey` on Windows and Carbon's `RegisterEventHotKey` on macOS, which needs no Accessibility permission (documented, [RegisterHotKey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey), [RegisterEventHotKey](https://developer.apple.com/documentation/carbon/1514524-registereventhotkey), as of 2026-11-16).
-  If another app already holds the shortcut, Plates logs that and goes on without it.
-- The last item in the rack is a phantom tile: a dashed outline with a faint + and the hotkey's name beside it.
-  Clicking it, or pressing the hotkey, brings the rack forward, slides it out of the dock if it's docked, and turns the phantom tile into an inline name field.
+- The square phantom tile is 60px on each side, a tile's height, and shows only a pencil at its center (user, 2026-12-01).
+  Clicking it turns the rack's last row into an inline name field, and no shortcut opens it.
   Enter adds the tile, and Esc cancels.
 - After the text, the new tile's field shows two keys, which you can also click: a reminder, then Enter (user, 2026-11-16).
   The reminder reads "Tab" beside a gray hourglass until you press Tab, and each Tab steps it through 5, 10, 15, 20, and 30 minutes and 1 hour, the timer menu's "Remind me in" lengths, then back to none, while Shift+Tab steps back.
@@ -169,7 +179,7 @@ From the top, the card shows:
 ## Swiping a tile away
 
 On a trackpad, swiping two fingers sideways over a tile's top does what its menu's last row does: it dismisses a session or removes your own tile, each with the same Undo, and clears an ended session's tile at once (user, 2026-11-16).
-The phantom tile doesn't swipe, and no swipe starts while a name field is open.
+The phantom tiles don't swipe, and no swipe starts while a name field is open.
 We've read how macOS and Windows deliver the swipe but measured neither, as the last bullet says.
 
 - Once your fingers have moved 8px, a swipe that moved more sideways than up or down slides the tile, and any other swipe leaves it alone until your fingers lift.
@@ -291,7 +301,7 @@ When it starts, Plates brings each restored tile up to date with any turn that e
 | An update that's ready: the grip's dot, and the dot in the rack's menu ([01-updates](../build/01-updates.md#what-the-rack-shows)) | `#2DD4BF` |
 | Time-up tints: your own tile, your turn, and approval | `#2B2715`, `#2F2616`, `#321F17` |
 
-The type is Inter: titles at 13.5px semibold, summary lines and secondary text at 12px, and the hotkey's name on the phantom tile at 11px.
+The type is Inter: titles at 13.5px semibold, summary lines and secondary text at 12px, and the words on the wide phantom tile at 11px.
 Code in a summary line is in a monospace font each OS ships with: Consolas on Windows and Menlo on macOS.
 A summary line leaves out the marks the hover card leaves out of the block the line starts, so a heading loses its #s and a quote its >, and a list item takes the card's marker, such as "•" for "- " (user, 2026-11-25).
 On the hover card, Claude's text is 12px with a line height 1.35 times its size, and code blocks are 11.5px.

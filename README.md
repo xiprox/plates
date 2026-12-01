@@ -17,8 +17,10 @@ An always-on-top rack of your Claude Code sessions, and anything else you're jug
 - **Pull requests.**
   A session's tile shows its pull request's number, with an icon colored by where the pull request stands on GitHub, and a click opens it.
   Plates asks GitHub through your `gh` command, so without it the tile shows only whether the pull request is open.
+- **New sessions.**
+  Click New session at the bottom of the rack, or press Ctrl+Shift+Space on Windows or ⌃⇧Space on macOS, to start a Claude Code session in the Claude desktop app.
 - **Your own tiles.**
-  For anything else, press Ctrl+Shift+Space on Windows or ⌃⇧Space on macOS, type a name, and press Enter.
+  For anything else, click the pencil beside New session, type a name, and press Enter.
 - **Timers and snoozing.**
   Set a timer on any tile, and Plates plays a soft tone when it runs out.
   Snooze a tile for 1, 2, or 4 hours, or until tomorrow morning.

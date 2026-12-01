@@ -301,7 +301,7 @@ unsafe extern "C" {
     ) -> i32;
 }
 
-/// Registers ⌃⇧Space, the shortcut for a new tile, for the whole system, and hands each press to
+/// Registers ⌃⇧Space, the shortcut for a new session, for the whole system, and hands each press to
 /// the receiver it returns. It returns `None` when macOS refuses it, as when another app holds the
 /// shortcut.
 pub fn watch_hotkey(_h: isize) -> Option<async_channel::Receiver<()>> {

@@ -65,7 +65,7 @@ pub const MOON_INSET: f32 = 8.;
 /// the badge's middle is the band's middle, where the grip sits (user, 2026-11-16).
 pub const BAND_H: f32 = MOON_H + 2. * MOON_INSET;
 
-/// The rack's height: the band, a 60px row for each tile and for the phantom tile with 6px
+/// The rack's height: the band, a 60px row for each tile and for the phantom tiles' row, with 6px
 /// between rows, the Undo row while it shows, 12px of padding below, and a 1px border.
 pub fn rack_height(tiles: usize, toast: bool) -> f32 {
     rack_height_for(tiles as f32, if toast { 1. } else { 0. })
@@ -315,10 +315,10 @@ impl RackView {
                 }
             }),
             // Losing activation closes the field, as clicking into another app ends typing there.
-            // On macOS, a field the shortcut opened while another app was in front closed at
-            // once, before you could type, so the rack's window reported a change while it wasn't
-            // yet active. So only a window that has been active since the field opened closes it
-            // by losing activation. (seen on macOS 26.5.2, 2026-11-16, record/areas/rack/log.md)
+            // Only a window that has been active since the field opened closes it so, since the
+            // rack's window can report a change in activation before it's active: on macOS, a
+            // field opened while another app was in front closed at once, before you could type
+            // (seen on macOS 26.5.2, 2026-11-16, record/areas/rack/log.md).
             // The input binds Tab to indenting, and an interceptor runs before any binding, so
             // Tab and Shift+Tab reach the field's reminder first (read in gpui-pre 0.3.12,
             // src/window.rs, `dispatch_key_event`).
@@ -366,7 +366,7 @@ impl RackView {
             })
             .ok();
         });
-        // The shortcut for a new tile, registered after the task above takes the window over,
+        // The shortcut for a new session, registered after the task above takes the window over,
         // which on Windows puts in place the subclass its presses arrive through.
         let hotkey = cx.spawn_in(window, async move |this, cx| {
             if showcase {
@@ -374,13 +374,18 @@ impl RackView {
             }
             let Some(presses) = native::watch_hotkey(hwnd) else {
                 eprintln!(
-                    "Couldn't register the shortcut for a new tile; another app may hold it."
+                    "Couldn't register the shortcut for a new session; another app may hold it."
                 );
                 return;
             };
+            // A press opens the Claude desktop app's page for a new session from any app, as
+            // clicking the wide phantom tile does, and leaves the rack where it is (user,
+            // 2026-12-01). The press went to another app, so whether the Claude app comes forward
+            // after it is unverified on Windows and macOS
+            // (record/areas/hooks/01-claude-code-hooks.md#starting-a-new-session).
             while presses.recv().await.is_ok() {
                 if this
-                    .update_in(cx, |this, window, cx| this.hotkey(window, cx))
+                    .update(cx, |this, cx| this.new_session(None, cx))
                     .is_err()
                 {
                     break;
@@ -1356,6 +1361,27 @@ impl RackView {
         }
     }
 
+    /// Opens the Claude desktop app's page for a new session from a click on the wide phantom
+    /// tile, unless the press started a drag. `new_session` doesn't check, since the hotkey and
+    /// the tile menu open it with no press on the rack, and the flag stays set until the next one.
+    pub(crate) fn click_new_session(&mut self, cx: &mut Context<Self>) {
+        if self.suppress_click {
+            return;
+        }
+        self.new_session(None, cx);
+    }
+
+    /// Opens the Claude desktop app's page for a new Claude Code session, from the wide phantom
+    /// tile or the hotkey, or with `id`'s folder chosen for it, from a session tile's menu, so the
+    /// new session starts in that session's folder (user, 2026-12-01).
+    pub(crate) fn new_session(&mut self, id: Option<TileId>, cx: &mut Context<Self>) {
+        let folder = id
+            .and_then(|id| self.rack.tile(id))
+            .and_then(|t| t.session())
+            .map(|s| s.folder.clone());
+        Self::open_link(desktop::new_session_link(folder.as_deref()), cx);
+    }
+
     /// Opens a link in the app that handles it: a session's in the Claude desktop app, or a pull
     /// request's in your browser.
     pub(crate) fn open_link(link: String, cx: &mut Context<Self>) {
@@ -1366,13 +1392,22 @@ impl RackView {
         {
             native::activate_self();
             cx.spawn(async move |_, cx| {
+                let mut active = false;
                 for _ in 0..30 {
                     if native::is_active() {
+                        active = true;
                         break;
                     }
                     cx.background_executor()
                         .timer(Duration::from_millis(10))
                         .await;
+                }
+                // Whether the hotkey's press, which went to another app, lets Plates become
+                // active in time is unmeasured, so a run says when it didn't.
+                if !active {
+                    eprintln!(
+                        "Plates wasn't active 300ms after asking, so the app the link opens may not take the keyboard."
+                    );
                 }
                 native::open_url(&link);
             })
@@ -1473,7 +1508,8 @@ impl RackView {
         }
     }
 
-    /// Right-clicking a tile's text opens its menu. On a finished session's tile, the menu marks
+    /// Right-clicking a tile's text opens its menu. On a session's tile, the menu opens a new
+    /// session in the session's folder (user, 2026-12-01). On a finished session's tile, it marks
     /// its turn read, without opening the session, or unread again once you've read it (user,
     /// 2026-11-16). On every tile, it takes the tile off the rack: it dismisses a session, clears
     /// an ended session's tile, and removes your own tile (user, 2026-11-27).
@@ -2085,19 +2121,6 @@ impl RackView {
     // bring its window forward only in certain cases, one being that it received the last input
     // event, which the click that opens the field is.
     // (documented, https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setforegroundwindow)
-    // The shortcut for a new tile does what clicking the phantom tile does, from any app: it brings
-    // the rack forward, slides it out of the dock if it's docked, and opens the new tile's field,
-    // which takes keyboard focus until you press Enter or Esc (user, 2026-11-15).
-    fn hotkey(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.docked.is_some() {
-            self.undock(cx);
-        }
-        native::keep_on_top(self.hwnd);
-        // A press left over from a drag would otherwise stop the field opening.
-        self.suppress_click = false;
-        self.start_field(FieldFor::New, window, cx);
-    }
-
     pub(crate) fn start_field(
         &mut self,
         target: FieldFor,

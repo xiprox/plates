@@ -1,0 +1,31 @@
+The Claude desktop app's claude://code/new handler, 2026-12-01.
+Claude desktop app 6.28899.6, macOS 27.2.1.
+Both excerpts are in app.asar's /.vite/build/index.chunk-nq69RXOm.js, which we found by
+reading the archive's index for the file whose bytes hold each match. Nothing in the app was run.
+
+== grep -a -o 'case Fu.Code:.\{2500\}' app.asar, split at ; ==
+case Fu.Code:{let e=p7i(`${zM}${a.pathname}`,a.searchParams)
+if(e)return m7i(e,Fu.Code,t,i,(()=>{j.warn("claudeURLHandler: unrecognized code path",{pathname:a.pathname})})),!0
+let n=WW(`${zM}${a.pathname}`)
+if(n&&(t7i(n)||UW(n)))return u7i(n,a,t,i),!0
+let o=_1t(a.searchParams.get("source"))
+if(a.pathname==="/continue"||a.pathname==="/needs-input"){let e=a.pathname==="/continue"?"code_continue":"code_needs_input",n=a.searchParams.get("session")
+return(e==="code_continue"?n7i(n):n===null||$5i.test(n))?(r7i(e,n,o,t,i).catch((e=>j.warn("claudeURLHandler: code entry deep link failed",{error:e}))),!0):(j.warn("claudeURLHandler: code entry link invalid ?session"),!1)}if(a.pathname==="/search")return Z("desktop_os_surface_invoked",{os_entry:o,verb:"code_search",cold_start:i}),gG(`${BM}/search`,t,i),!0
+if(a.pathname!=="/new")return j.warn("claudeURLHandler: unrecognized code path",{pathname:gr(`https://claude.ai${a.pathname}`)?"/\u2026":mr(`${zM}${a.pathname}`)}),!1
+let s=(a.searchParams.get("q")??a.searchParams.get("prompt"))?.slice(0,pN),c=a.searchParams.getAll("folder"),l=a.searchParams.getAll("file"),u=f3i(a.searchParams)
+if(u.kind!=="none")return s7i(r?.argvCapped?{kind:"refused",refusal:"truncated"}:u,{prompt:s,hasFolder:c.length>0,hasFile:l.length>0,source:o},t,i),!0
+let d=new URLSearchParams
+s&&d.set("q",s)
+for(let e of c)d.append("folder",e6i(e)??e)
+c.length>0&&d.set("src","external")
+for(let e of r?.argvCapped?[]:K5i){let t=a7i(a.searchParams,e)
+t!==void 0&&d.set(e,t)}return o7i(d,{has_prompt:!!s,has_folder:c.length>0,has_file:l.length>0,has_ssh:!1,ssh_refused:!1},o,t,i),!0}case Iu.Resume:{let e=a.searchParams.get("session")
+return e&&sG.test(e)?(j.info(`Resume deep link: importing CLI session ${e}`),Qy().then((t=>t.importCliSession(e)),(t=>(j.error("Resume deep link: session manager load failed",{error:t,sessionId:e}),null))).then((n=>{n!==null&&(e5i(e),fG(t)&&gG(VM(n),t,i))}),(t=>{let n=n5i(t)
+j.error("Failed to import CLI session",{error:M(t),sessionId:e,category:n}),a5i(e,n,tzn(t))})).catch((e=>{j.error("Resume deep link: success-path threw",{error:e})})),!0):(j.warn("Resume deep link: missing or invalid session"),!1)}case Fu.Login:switch(a.pathname){case Rst.GoogleAuth:{if(i6i(e))return!1
+Z("desktop_login_callback_received",{method:"google"})
+let n=a.searchParams.get("code")
+if(n){let r=Y3i(a.searchParams.get(V3i))
+return r===null?(j.warn("Google sign-in code does not answer a sign-in this app started
+
+== grep -a -o 'function e6i(.\{400\}' app.asar ==
+function e6i(e){if(!(0,n.isAbsolute)(e))return;let t=(0,n.resolve)(e).split(n.sep);for(let e=1;e+2<t.length;e++)if(YO(t[e])===".claude"&&YO(t[e+1])==="worktrees")return t.slice(0,e).join(n.sep)||n.sep}function t6i(e){let t=e6i(e);if(t===void 0)return;let r=t===n.sep?1:t.split(n.sep).length;return(0,n.resolve)(e).split(n.sep).slice(0,r+3).join(n.sep)}var XW;function n6i(e,t){let n={state:e,take:t};return XW=n,(

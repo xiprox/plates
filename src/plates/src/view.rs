@@ -111,7 +111,7 @@ fn bell_angle(turned: Option<Instant>) -> f32 {
 /// the other tiles' (user, 2026-11-15).
 const NEST: f32 = 26.;
 
-/// A tile's height, which the phantom tile and the field for a new tile share.
+/// A tile's height, which the phantom tiles and the field for a new tile share.
 const TILE_H: f32 = 60.;
 
 /// A tile's row once grown: the tile and the 6px gap below it.
@@ -319,6 +319,31 @@ fn border_width<E: Styled>(mut e: E, w: f32) -> E {
     b.bottom = Some(px(w).into());
     b.left = Some(px(w).into());
     e
+}
+
+// A phantom tile in the rack's last row: a dashed outline, a tile's height, that brightens under
+// the pointer, with `icon` in its middle at 18px. `id` names the tile and the group its hover
+// brightens the icon through.
+fn phantom_tile(id: &'static str, icon: &'static str) -> Stateful<Div> {
+    let tile = div()
+        .id(id)
+        .group(id)
+        .h(px(TILE_H))
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(px(10.))
+        .border_dashed()
+        .border_color(white(0.12))
+        .hover(|s| s.border_color(white(0.22)).bg(white(0.03)))
+        .child(
+            svg()
+                .path(icon)
+                .size(px(18.))
+                .text_color(text(0.4))
+                .group_hover(id, |s| s.text_color(rgb(TEXT))),
+        );
+    border_width(tile, 1.5)
 }
 
 fn ring(color: Hsla, width: f32) -> BoxShadow {
@@ -898,7 +923,7 @@ impl RackView {
             )
     }
 
-    // The inline field, for a new tile in place of the phantom tile, or for renaming your own
+    // The inline field, for a new tile in place of the phantom tiles' row, or for renaming your own
     // tile in place of it.
     fn field_row(&self, t: &Tile, cx: &mut Context<Self>) -> AnyElement {
         let marker = div()
@@ -991,31 +1016,27 @@ impl RackView {
             let marker = div().flex_none().size(px(9.)).rounded(px(2.)).bg(rgb(GRAY));
             return self.field_shell(marker, cx);
         }
-        let phantom = div()
-            .id("phantom")
-            .group("phantom")
-            .h(px(TILE_H))
-            .flex()
-            .items_center()
-            .justify_center()
+        // The wide phantom tile opens the Claude desktop app's page for a new session, as the
+        // hotkey does, since you start sessions far more often than you add a tile of your own
+        // (user, 2026-12-01).
+        let wide = phantom_tile("phantom", "plates/plus.svg")
+            .flex_1()
+            .min_w_0()
             .gap(px(8.))
-            .rounded(px(10.))
-            .border_dashed()
-            .border_color(white(0.12))
-            .hover(|s| s.border_color(white(0.22)).bg(white(0.03)))
             .child(
-                svg()
-                    .path("plates/plus.svg")
-                    .size(px(18.))
+                div()
+                    .text_size(px(11.))
+                    .font_weight(FontWeight::MEDIUM)
                     .text_color(text(0.4))
-                    .group_hover("phantom", |s| s.text_color(rgb(TEXT))),
+                    .group_hover("phantom", |s| s.text_color(text(0.7)))
+                    .child("New session"),
             )
             .child(
                 div()
                     .text_size(px(11.))
                     .font_weight(FontWeight::MEDIUM)
-                    .text_color(text(0.28))
-                    .group_hover("phantom", |s| s.text_color(text(0.5)))
+                    .text_color(text(0.22))
+                    .group_hover("phantom", |s| s.text_color(text(0.4)))
                     // The shortcut as each OS writes it, which native's watch_hotkey registers.
                     .child(if cfg!(target_os = "macos") {
                         "⌃⇧Space"
@@ -1023,10 +1044,22 @@ impl RackView {
                         "Ctrl + Shift + Space"
                     }),
             )
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.click_new_session(cx)));
+        // The square phantom tile, at the row's right, adds a tile of your own and shows a pencil
+        // for the name you write in, with no shortcut (user, 2026-12-01). It's square, so the
+        // pencil has the same room on every side.
+        let own = phantom_tile("add-own", "plates/pencil.svg")
+            .flex_none()
+            .w(px(TILE_H))
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.start_field(crate::rack_view::FieldFor::New, window, cx)
             }));
-        border_width(phantom, 1.5).into_any_element()
+        div()
+            .flex()
+            .gap(px(ROW_H - TILE_H))
+            .child(wide)
+            .child(own)
+            .into_any_element()
     }
 
     // The Undo row, which shows for 5s after you remove your own tile, and grows in and shrinks

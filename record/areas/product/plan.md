@@ -41,8 +41,8 @@ Done when every state in [02-tiles](../rack/02-tiles.md) shows on the rack from 
 
 ## 5. Global hotkey
 
-The hotkey [02-tiles](../rack/02-tiles.md#your-own-tiles) describes, which opens a new tile.
-Done when the hotkey opens the new tile's field from any app, with the rack docked or not.
+The hotkey [02-tiles](../rack/02-tiles.md#starting-a-session) describes, registered for the whole system.
+Done when a press reaches Plates from any app, with the rack docked or not.
 
 ## 6. Opening a session from its tile
 
@@ -105,6 +105,12 @@ Done when, on Windows and macOS, archiving a session in the app takes its tile o
 
 A `wait` that carries over to later turns while its command runs, and the `Stop` hook that catches a forgotten `wait`, as [02-waits-and-pings](../tasks/02-waits-and-pings.md#a-wait-that-carries-over) designs them.
 Done when a session that starts a build, calls `wait`, and asks you something waits on the build again once you've answered, and a session that ends a turn with a build running and no `wait` is stopped once and calls it.
+
+## 16. New sessions from the rack
+
+The wide phantom tile and the hotkey that open the app's page for a new session, the square phantom tile that adds a tile of your own, and "New session here" in a session tile's menu, as [02-tiles](../rack/02-tiles.md#starting-a-session) and [01-claude-code-hooks](../hooks/01-claude-code-hooks.md#starting-a-new-session) design them.
+Done when, on Windows and macOS, the wide phantom tile and the hotkey open the Claude desktop app's page for a new session, and the square phantom tile opens the name field.
+On both, "New session here" opens the page with the session's folder chosen, or with `<repo>` chosen for a session in `<repo>/.claude/worktrees/<name>`.
 
 ## Later
 
