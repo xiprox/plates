@@ -164,7 +164,8 @@ pub(crate) struct SeenPull {
 
 pub(crate) struct Toast {
     pub(crate) removed: Removed,
-    /// What the Undo row says, such as "Archived “Plates”".
+    /// What the Undo row says, such as "Dismissed “Plates”" for a session, or "Removed" and the
+    /// title for your own tile, as the menu row that took it off says.
     pub(crate) title: String,
     until: Instant,
 }
@@ -2063,9 +2064,10 @@ impl RackView {
         let back = |t: &Tile| t.session().is_none_or(|s| s.state != SessionState::Ended);
         if back(&removed.tile) || removed.family.iter().any(back) {
             let title = removed.tile.title();
+            let verb = if own { "Removed" } else { "Dismissed" };
             self.drop_toast();
             self.toast = Some(Toast {
-                title: format!("Archived \u{201c}{title}\u{201d}"),
+                title: format!("{verb} \u{201c}{title}\u{201d}"),
                 removed,
                 until: Instant::now() + TOAST_FOR,
             });

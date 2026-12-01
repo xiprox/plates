@@ -20,7 +20,7 @@ You drag it from anywhere on it, throw it out of the way, and dock it to a side 
   A game in exclusive full screen bypasses the Desktop Window Manager, and no other window shows over it (unverified).
 - On macOS, it shows on every Space and over full-screen apps.
 - It has no title.
-  A 38px band at its top holds a centered, horizontal grip of six dots, and at its right the badges of [the archive](02-tiles.md#the-archive) and [the moon](02-tiles.md#snoozing), the moon rightmost, each shown while it has a count (user, 2026-11-16).
+  A 38px band at its top holds a centered, horizontal grip of six dots, and at its right the badges of [the dismissed list](02-tiles.md#the-dismissed-list) and [the moon](02-tiles.md#snoozing), the moon rightmost, each shown while it has a count (user, 2026-11-16).
   At its left is the bell that turns [the timer's tone](02-tiles.md#the-timer) on and off (user, 2026-11-17).
   The band is as tall as the 22px badges with 8px above and below them, so the badges sit level with the grip, and the rightmost badge and the bell each sit as far from the rack's side as from its top.
 - It has 12px of padding on the left, right, and bottom, and its tiles sit 6px apart.

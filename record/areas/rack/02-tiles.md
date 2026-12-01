@@ -3,7 +3,7 @@
 ```text
 Purpose:     What each tile in the rack shows, and how you act on it.
 Depends on:  01-window (01-window.md), and 01-claude-code-hooks (../hooks/01-claude-code-hooks.md) for where a session's state comes from.
-Decides:     The tiles' layout and states, marking a turn read or unread, the hover card, the timer, its tone, and snoozing, the archive, how a tile asks for attention, starting a session from the rack, adding, renaming, and removing tiles, the hotkey, what Plates saves, and the tiles' colors and type.
+Decides:     The tiles' layout and states, marking a turn read or unread, the hover card, the timer, its tone, and snoozing, the dismissed list, how a tile asks for attention, starting a session from the rack, adding, renaming, and removing tiles, the hotkey, what Plates saves, and the tiles' colors and type.
 ```
 
 A tile is one 60px row of the rack: a session tile for each Claude Code session, and your own tiles for anything else you want kept in view.
@@ -174,7 +174,7 @@ The wide one takes the row's left and most of its width, since you start session
   Clicking the reminder steps it as Tab does, and clicking Enter adds the tile as Enter does.
 - A click anywhere on the rack outside the field closes it without adding or renaming the tile, as Esc does (user, 2026-11-16).
 - Double-clicking your own tile turns its title into the same inline field, to rename it.
-- Removing your own tile, from its menu, moves it to [the archive](#the-archive) and shows an Undo button for 5s (user, 2026-11-15 and 2026-11-16).
+- Removing your own tile, from its menu, moves it to [the dismissed list](#the-dismissed-list) and shows an Undo button for 5s (user, 2026-11-15 and 2026-11-16).
 
 ## Swiping a tile away
 
@@ -255,17 +255,19 @@ Snoozing a tile takes it off the rack until a time, for a session you can't act 
 - Violet is a snooze's color, apart from yellow's timer running now (user, 2026-11-16).
   A tile that Plates 0.1.0 set for tomorrow, without snoozing it, shows a violet moon in its timer slot, "Reminder tomorrow" in the hover card, and a violet outline on the docked strip.
   Hovering the moon dims it, and clicking it cancels the reminder.
-- The moon's list leaves out the tiles you remove or dismiss from their menu or with a swipe, which [the archive](#the-archive) lists.
+- The moon's list leaves out the tiles you remove or dismiss from their menu or with a swipe, which [the dismissed list](#the-dismissed-list) lists.
 
-## The archive
+## The dismissed list
 
-The archive holds your own tiles you remove and the sessions you dismiss, from their menu or with a swipe, until you bring them back or clear it (user, 2026-11-16).
+The dismissed list holds the sessions you dismiss and your own tiles you remove, from their menu or with a swipe, until you bring them back or clear it (user, 2026-11-16).
+Its heading says "Dismissed", and the Undo row a tile leaves starts with "Dismissed" for a session and "Removed" for your own tile, as the menu row that took it off does, then the tile's title in quotes (user, 2026-12-01).
+Neither says "archive", since that's what the Claude desktop app calls taking a session away for good.
 While it holds any, its badge sits in the grip band: an archive-box icon and the count, in the muted color, left of the moon, or in the moon's place while no tile is snoozed.
 
 - An ended session's tile you clear goes for good, with no Undo.
-- A session archived in the Claude desktop app goes for good, whether its tile is on the rack, in Plates' archive, or snoozed, as [01-claude-code-hooks](../hooks/01-claude-code-hooks.md#sessions-the-app-archives) says.
+- A session archived in the Claude desktop app goes for good, whether its tile is on the rack, in the dismissed list, or snoozed, as [01-claude-code-hooks](../hooks/01-claude-code-hooks.md#sessions-the-app-archives) says.
 - Your own tile waits there without its timer, and an Undo in its 5s puts it back with the timer it had.
-- A dismissed session's events keep its marker current, and it leaves the archive when it comes back on its own, as [Session tiles](#session-tiles) says, or when it ends, which drops it for good.
+- A dismissed session's events keep its marker current, and it leaves the list when it comes back on its own, as [Session tiles](#session-tiles) says, or when it ends, which drops it for good.
 - A dismissed sub-session has no row of its own while its parent is dismissed too, and comes back with the parent's row, under it.
 - Clicking the badge opens a list of the tiles, newest first, where the moon's list opens, and the list scrolls past 8 rows.
   Each row shows the tile's marker as it stands now and how long ago you removed or dismissed it: "just now" under a minute, then "12m ago", "3h ago", "yesterday" from 24 to 48 hours, and "4d ago".
@@ -273,11 +275,11 @@ While it holds any, its badge sits in the grip band: an archive-box icon and the
 - Clear all, in the list's heading, forgets them: your own tiles go for good, and the dismissed sessions leave the list but stay dismissed until they come back on their own.
 - Hovering a row swaps how long ago for an ×, which forgets that row's tile the way Clear all forgets them all, with a session's sub-sessions listed under it (user, 2026-11-17).
   The list stays open and shrinks from the bottom, and closes once it's empty.
-- The archive keeps the newest 50 of your own tiles you removed.
+- The list keeps the newest 50 of your own tiles you removed.
 
 ## Saving
 
-Plates saves your own tiles, each with its timer, and those in the archive, each with when you removed it, as JSON in its data folder, `%APPDATA%\Plates\` on Windows and `~/Library/Application Support/Plates/` on macOS, and loads them when it starts.
+Plates saves your own tiles, each with its timer, and those in the dismissed list, each with when you removed it, as JSON in its data folder, `%APPDATA%\Plates\` on Windows and `~/Library/Application Support/Plates/` on macOS, and loads them when it starts.
 In the same folder, it saves where the rack last came to rest, as [01-window](01-window.md#launching-and-quitting) describes, and in `settings.json` whether [the timer's tone](#the-timer) is on.
 It also saves the session tiles, shown and dismissed, with when you dismissed each, so a session that finished before Plates restarted, and so sends no more events, keeps its tile (user, 2026-11-15).
 Each keeps its state, summary line, and timer, and the last turn's message, wrap-up, and background tasks, which its card shows.

@@ -53,7 +53,7 @@ Held pings come together on the first of these, 3s later for a prompt or an answ
   - a question you answered: Claude Code sends the `AskUserQuestion` tool's `PostToolUse` as you answer ([hooks log](../hooks/log.md#2026-11-16-the-claude-desktop-app-asks-for-askuserquestion-through-permissionrequest)), and Plates counts a `PostToolUseFailure` for it too
   - an MCP server's form or page you answered: Claude Code sends `ElicitationResult`
   - an interrupt or a denial: Claude Code writes a marker to the transcript, which Plates reads once a second, and how soon after you interrupt the marker reaches the file is unverified ([01-claude-code-hooks](../hooks/01-claude-code-hooks.md#events))
-- Something you do on the rack: a press on it, or a click in its hover card or menus that marks a tile unread or brings one back from the snoozed list or the archive.
+- Something you do on the rack: a press on it, or a click in its hover card or menus that marks a tile unread or brings one back from the snoozed list or the dismissed list.
 - 5 minutes since the first ping started waiting, so a long stretch of writing or reading can't hold a ping for good.
 
 A prompt or an answer means you've finished what you were doing in Claude and are free again, so it ends the typing before it, and the pings come 3s later rather than 30s later (user, 2026-11-17).

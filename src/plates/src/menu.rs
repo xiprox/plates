@@ -326,7 +326,7 @@ impl MenuView {
                     .text_size(px(11.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(MUTED))
-                    .child("ARCHIVE"),
+                    .child("DISMISSED"),
             )
             .child(clear);
         let rows: Vec<_> = self

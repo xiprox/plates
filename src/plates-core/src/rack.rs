@@ -207,7 +207,9 @@ pub struct Rack {
     /// again or you send it a new prompt, and the tiles you snoozed, which wait for their time.
     hidden: Vec<Tile>,
     /// Your own tiles you removed, newest first, until you bring one back or clear the archive.
-    /// The sessions you dismissed are in the archive too, from `hidden`.
+    /// The sessions you dismissed are in the archive too, from `hidden`. The rack shows the archive
+    /// as the list headed "Dismissed", because the Claude desktop app's Archive takes a session
+    /// away for good.
     archive: Vec<Archived>,
     next_id: u64,
     /// The list keys of sessions whose tiles went for good since the app last took them, so the
