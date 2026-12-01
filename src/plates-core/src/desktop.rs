@@ -300,18 +300,25 @@ mod tests {
     fn a_new_session_link_carries_its_folder_as_a_query_value() {
         assert_eq!(new_session_link(None), "claude://code/new");
         assert_eq!(
-            new_session_link(Some(Path::new("/Users/x/dev/my app"))),
-            "claude://code/new?folder=/Users/x/dev/my%20app"
+            new_session_link(Some(Path::new(""))),
+            "claude://code/new",
+            "a relative folder stays out"
         );
+        // An absolute folder needs a drive on Windows, so each OS writes its own.
+        let (folder, query) = if cfg!(windows) {
+            (
+                r"C:\dev\a+b#c%d&e\my çay",
+                "C%3A%5Cdev%5Ca%2Bb%23c%25d%26e%5Cmy%20%C3%A7ay",
+            )
+        } else {
+            (
+                "/dev/a+b#c%d&e/my çay",
+                "/dev/a%2Bb%23c%25d%26e/my%20%C3%A7ay",
+            )
+        };
         assert_eq!(
-            new_session_link(Some(Path::new("/dev/a+b#c%d&e/çay"))),
-            "claude://code/new?folder=/dev/a%2Bb%23c%25d%26e/%C3%A7ay"
-        );
-        assert_eq!(new_session_link(Some(Path::new(""))), "claude://code/new");
-        #[cfg(windows)]
-        assert_eq!(
-            new_session_link(Some(Path::new(r"C:\dev\app"))),
-            "claude://code/new?folder=C%3A%5Cdev%5Capp"
+            new_session_link(Some(Path::new(folder))),
+            format!("claude://code/new?folder={query}")
         );
     }
 
