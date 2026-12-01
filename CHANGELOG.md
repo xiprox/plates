@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.0](https://github.com/xiprox/plates/compare/v0.8.2...v0.9.0) (2026-12-01)
+
+
+### Features
+
+* put an amber dot on the grip when the connection to Claude Code needs an update ([8fe0f61](https://github.com/xiprox/plates/commit/8fe0f61136642a3c7ada9ab31ff67729a8aa87e4))
+* start a Claude Code session from the rack, and from a session's tile in its folder ([b241872](https://github.com/xiprox/plates/commit/b241872bef9e94cda47ef82037e8762245dd4341))
+
 ## [0.8.2](https://github.com/xiprox/plates/compare/v0.8.1...v0.8.2) (2026-11-27)
 
 
