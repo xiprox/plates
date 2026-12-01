@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/xiprox/plates/compare/v0.9.0...v0.9.1) (2026-12-01)
+
+
+### Bug Fixes
+
+* say Dismissed, not Archived, for the tiles you take off the rack ([c1c0cde](https://github.com/xiprox/plates/commit/c1c0cdeb665348247a1b82248b992eb82bea4d20))
+
 ## [0.9.0](https://github.com/xiprox/plates/compare/v0.8.2...v0.9.0) (2026-12-01)
 
 
