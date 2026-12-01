@@ -157,6 +157,7 @@ The rack's last row holds two phantom tiles, drawn as dashed outlines: a wide on
 The wide one takes the row's left and most of its width, since you start sessions far more often than you add a tile of your own (user, 2026-12-01).
 
 - The wide phantom tile shows a +, "New session", and the hotkey's name, fainter.
+  The name is written without spaces, "Ctrl+Shift+Space", since with spaces the three reach the tile's border at the rack's width (user, 2026-12-01).
   Clicking it, or pressing the hotkey from any app, opens the Claude desktop app's page for a new Claude Code session, as [01-claude-code-hooks](../hooks/01-claude-code-hooks.md#starting-a-new-session) says, and leaves the rack where it is.
 - The hotkey is Ctrl + Shift + Space on Windows and ⌃⇧Space on macOS, registered for the whole system, through `RegisterHotKey` on Windows and Carbon's `RegisterEventHotKey` on macOS, which needs no Accessibility permission (documented, [RegisterHotKey](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-registerhotkey), [RegisterEventHotKey](https://developer.apple.com/documentation/carbon/1514524-registereventhotkey), as of 2026-11-16).
   If another app already holds the shortcut, Plates logs that and goes on without it.

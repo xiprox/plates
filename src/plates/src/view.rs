@@ -1019,12 +1019,18 @@ impl RackView {
         // The wide phantom tile opens the Claude desktop app's page for a new session, as the
         // hotkey does, since you start sessions far more often than you add a tile of your own
         // (user, 2026-12-01).
+        // At the rack's width, the +, "New session", and the shortcut leave the tile about 11px
+        // on each side only with the shortcut written without spaces, as the README writes it;
+        // "Ctrl + Shift + Space" ran into the tile's border. A shortcut that still doesn't fit
+        // ends in an ellipsis rather than reach the border.
         let wide = phantom_tile("phantom", "plates/plus.svg")
             .flex_1()
             .min_w_0()
-            .gap(px(8.))
+            .px(px(8.))
+            .gap(px(6.))
             .child(
                 div()
+                    .flex_none()
                     .text_size(px(11.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(text(0.4))
@@ -1033,6 +1039,8 @@ impl RackView {
             )
             .child(
                 div()
+                    .min_w_0()
+                    .truncate()
                     .text_size(px(11.))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(text(0.22))
@@ -1041,7 +1049,7 @@ impl RackView {
                     .child(if cfg!(target_os = "macos") {
                         "⌃⇧Space"
                     } else {
-                        "Ctrl + Shift + Space"
+                        "Ctrl+Shift+Space"
                     }),
             )
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.click_new_session(cx)));
