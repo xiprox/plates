@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.2](https://github.com/xiprox/plates/compare/v0.9.1...v0.9.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* keep the new-session tile's shortcut inside its border ([3e6911e](https://github.com/xiprox/plates/commit/3e6911e7bf238ebe5387df6a17806723b0e22dff))
+
 ## [0.9.1](https://github.com/xiprox/plates/compare/v0.9.0...v0.9.1) (2026-12-01)
 
 
