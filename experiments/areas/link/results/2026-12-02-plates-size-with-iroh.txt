@@ -1,0 +1,17 @@
+Plates' release binary with and without iroh, built on macOS 27.2.1 (Apple silicon), rustc 1.100.0,
+2026-12-02, from commit e8e8b01 (0.9.1) by experiments/areas/link/plates-size/measure.sh.
+The workspace has no [profile.release] settings, so these are cargo's defaults (no LTO, not stripped).
+The iroh builds link iroh 1.5.0, iroh-mdns-address-lookup 0.6.1, and iroh-tickets 1.0.0, called
+from main through iroh_size.rs.
+
+bytes      binary
+32272224   plates-base               Plates 0.9.1 as committed
+24829736   plates-base.stripped
+46886224   plates-iroh               iroh with its default features (fast-apple-datapath, metrics, portmapper, tls-ring)
+35533576   plates-iroh.stripped
+44875072   plates-iroh-lean          iroh with default-features = false and only tls-ring
+34059496   plates-iroh-lean.stripped
+
+Added by iroh:
+  default features  +14.6MB unstripped (+45%), +10.7MB stripped (+43%)
+  tls-ring only     +12.6MB unstripped (+39%), +9.2MB stripped (+37%)

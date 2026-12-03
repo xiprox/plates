@@ -1,0 +1,100 @@
+iroh 1.5.0 probe, both ends on one Mac (macOS 27.2.1), 2026-12-02, run from experiments/areas/link/iroh-probe.
+IP addresses are replaced with placeholders. Endpoint IDs are throwaway probe keys.
+
+== 1. serve, relays on (presets::N0 plus mDNS)
+[   0.011s] bound 2e2e0e8b0538664550f90b96deff7418c707dfd8e355d385fd5c582a3a66bcb8 in 10.908292ms (relay On)
+[   0.583s] online in 570.700375ms, home relay reached
+[   0.584s] ticket <ticket, left out: it encodes the IP addresses>
+[   0.584s] addr EndpointAddr { id: PublicKey(2e2e0e8b0538664550f90b96deff7418c707dfd8e355d385fd5c582a3a66bcb8), addrs: {Relay(https://euc1-1.relay.n0.iroh.link./), Ip(<public IP>:29512), Ip(<LAN IP>:54685)} }
+[  10.626s] accepted 6755e86910
+[  10.627s] serve paths: *direct Ip(<LAN IP>:51205) rtt 567.588µs
+[  11.068s] serve paths: *direct Ip(<LAN IP>:51205) rtt 459.914µs | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 36.363ms
+[  30.645s] link to 6755e86910 ended: connection lost: closed by peer: done (code 0)
+[  36.653s] accepted 6755e86910
+[  36.653s] serve paths: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 73.418833ms
+[  52.667s] link to 6755e86910 ended: connection lost: closed by peer: done (code 0)
+[  52.691s] accepted 6755e86910
+[  52.692s] serve paths: *direct Ip(<LAN IP>:54663) rtt 471.708µs
+[  62.701s] link to 6755e86910 ended: connection lost: closed by peer: done (code 0)
+
+== 1. dial by endpoint ID alone, relays on
+[   0.005s] bound 6755e86910d1ee7cc88a7eb8422751a6d6c11aec4aa7ff08b1c8eebed087da48 in 4.484916ms (relay On)
+[   0.493s] online in 488.247292ms, home relay reached
+[   0.496s] connected in 2.587459ms: *direct Ip(<LAN IP>:54685) rtt 1.243083ms
+[   0.496s] dial paths: *direct Ip(<LAN IP>:54685) rtt 1.243083ms
+[   0.497s] first line "snapshot 0 1796212659826" after 3.828375ms
+[   0.513s] dial paths: *direct Ip(<LAN IP>:54685) rtt 735.072µs | direct Ip(<public IP>:29512) rtt 7.699791ms
+[   0.514s] dial paths: *direct Ip(<LAN IP>:54685) rtt 735.072µs
+[   0.902s] dial paths: *direct Ip(<LAN IP>:54685) rtt 977.232µs | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 62.213209ms
+[   5.518s] dial paths: *direct Ip(<LAN IP>:54685) rtt 891.369µs | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 51.138948ms | direct Ip(<public IP>:29512) rtt 9.577ms
+[   5.518s] dial paths: *direct Ip(<LAN IP>:54685) rtt 891.369µs | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 51.138948ms
+[  20.495s] done: final paths *direct Ip(<LAN IP>:54685) rtt 724.208µs | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 46.131617ms
+[  20.495s] 1 link(s) in 20s
+
+== 2. dial by endpoint ID alone, relay only (clear_ip_transports)
+[   0.005s] bound 6755e86910d1ee7cc88a7eb8422751a6d6c11aec4aa7ff08b1c8eebed087da48 in 4.924917ms (relay Only)
+[   1.110s] online in 1.104235792s, home relay reached
+[   1.183s] connected in 73.205ms: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 71.828208ms
+[   1.183s] dial paths: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 71.828208ms
+[   1.262s] first line "snapshot 0 1796212685852" after 152.865291ms
+[  16.112s] done: final paths *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 73.027142ms
+[  16.112s] 1 link(s) in 15s
+
+== 3. dial by endpoint ID alone, relays off (presets::N0DisableRelay), so only mDNS can find the server
+[   0.006s] bound 6755e86910d1ee7cc88a7eb8422751a6d6c11aec4aa7ff08b1c8eebed087da48 in 5.805583ms (relay Off)
+[   1.060s] connected in 1.053959375s: *direct Ip(<LAN IP>:54685) rtt 753.125µs
+[   1.060s] dial paths: *direct Ip(<LAN IP>:54685) rtt 753.125µs
+[   1.060s] first line "snapshot 0 1796212701891" after 1.05433825s
+[  10.008s] done: final paths *direct Ip(<LAN IP>:54685) rtt 407.703µs
+[  10.008s] 1 link(s) in 10s
+
+== 4. serve with --allow <dial-a's ID>
+[   0.005s] bound 67c550c26a218a80f0ab4c902d0accf709991e13299842e8ca71d9924b1a1599 in 4.588458ms (relay On)
+[   0.495s] online in 489.639208ms, home relay reached
+[   0.495s] ticket <ticket, left out: it encodes the IP addresses>
+[   0.495s] addr EndpointAddr { id: PublicKey(67c550c26a218a80f0ab4c902d0accf709991e13299842e8ca71d9924b1a1599), addrs: {Relay(https://euc1-1.relay.n0.iroh.link./), Ip(<public IP>:29478), Ip(<LAN IP>:64487)} }
+[   3.695s] rejected cd59adf4d3 after the handshake: not on the allow list
+[   3.695s] incoming failed: Connection was rejected locally
+[   3.846s] rejected cd59adf4d3 after the handshake: not on the allow list
+[   3.846s] incoming failed: Connection was rejected locally
+[   3.888s] rejected cd59adf4d3 after the handshake: not on the allow list
+[   3.888s] incoming failed: Connection was rejected locally
+[   4.526s] accepted 6755e86910
+[   4.527s] serve paths: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 71.511667ms
+[   4.569s] serve paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 71.511667ms | *direct Ip(<LAN IP>:51448) rtt 280.833µs
+[  25.534s] serve paths: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 71.760493ms
+[  40.560s] link to 6755e86910 ended: connection lost: timed out
+
+== 4. dial-b, not on the list
+[   0.005s] bound cd59adf4d3e7a2b8a0be075b598a2a25f8efe6c85e7135d040dadaef86ea878f in 4.70875ms (relay On)
+[   0.516s] online in 510.518375ms, home relay reached
+[   0.632s] connected in 116.320959ms: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 71.403709ms
+[   0.632s] dial paths: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 71.403709ms
+[   0.713s] no stream: closed by peer: not paired (code 403)
+[   0.784s] connected in 71.503541ms: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 70.940708ms
+[   0.785s] link was down for 71.561167ms
+[   0.785s] dial paths: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 70.940708ms
+
+== 4. dial-a, on the list
+[   0.006s] bound 6755e86910d1ee7cc88a7eb8422751a6d6c11aec4aa7ff08b1c8eebed087da48 in 5.981084ms (relay On)
+[   0.510s] online in 503.373917ms, home relay reached
+[   0.594s] connected in 84.264666ms: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 76.024167ms
+[   0.594s] dial paths: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 76.024167ms
+[   0.670s] first line "snapshot 0 1796212720781" after 160.378833ms
+[   0.671s] dial paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 75.372562ms | *direct Ip(<LAN IP>:64487) rtt 392.583µs
+
+== 5. browse: what mDNS finds on the network
+[   0.005s] bound f36163e13317832098ad138f7a493cda9e2031fbddaf52a8fbe80e0cf91faecf in 4.742541ms (relay Off)
+[   0.691s] found EndpointInfo { endpoint_id: PublicKey(67c550c26a218a80f0ab4c902d0accf709991e13299842e8ca71d9924b1a1599), data: EndpointData { addrs: [Ip(<public IP>:29478), Ip(<LAN IP>:64487), Relay(https://euc1-1.relay.n0.iroh.link./)], user_data: None } }
+[   1.297s] found EndpointInfo { endpoint_id: PublicKey(2e2e0e8b0538664550f90b96deff7418c707dfd8e355d385fd5c582a3a66bcb8), data: EndpointData { addrs: [Ip(<public IP>:29512), Ip(<LAN IP>:54685), Relay(https://euc1-1.relay.n0.iroh.link./)], user_data: None } }
+
+== 6. idle cost: one link open for 5 minutes, a line every 2s (measure-idle.sh)
+at 30s:
+  PID      TIME    RSS COMMAND
+59693   0:00.11  19536 target/release/iroh-probe serve 
+59705   0:00.13  19600 target/release/iroh-probe dial <id> 
+at 300s:
+  PID      TIME    RSS COMMAND
+59693   0:00.64  15936 target/release/iroh-probe serve 
+59705   0:00.66  16384 target/release/iroh-probe dial <id> 
+dial log lines: 12
