@@ -1,0 +1,155 @@
+# Link: sessions from your other computers
+
+```text
+Purpose:     How the rack shows the sessions that run on your other computers, and how you pair those computers.
+Depends on:  005-share-sessions-between-computers (../../decisions/005-share-sessions-between-computers.md), 01-core (../core/01-core.md), 02-tiles (../rack/02-tiles.md), 01-window (../rack/01-window.md), and 01-claude-code-hooks (../hooks/01-claude-code-hooks.md).
+Decides:     What a remote tile shows and does, what stays on each computer, what an unreachable computer's tiles show, the Paired computers page, how you pair two computers, the link's two protocols, and what Plates saves for the link.
+```
+
+Each copy of Plates sends its sessions to the copies on the computers you paired it with, over the iroh link [decision 005](../../decisions/005-share-sessions-between-computers.md) chose, and each rack shows them as session tiles that end their title line with the computer's name.
+In this document, a remote session is one that runs on another computer, and a remote tile is its tile on this computer's rack.
+Clicking a remote tile opens the session in this computer's Claude desktop app through Remote Control (unverified, as [Remote tiles](#remote-tiles) says), and the rest of what you do to the tile, such as dismissing it or setting its timer, stays on this computer (user, 2026-12-02).
+You pair two computers by clicking Pair on one and typing the 4-digit code it shows on the other (user, 2026-12-03).
+The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC, and the images in [mockups/](mockups/) draw each screen.
+
+## Remote tiles
+
+![The Mac's rack, with a session from Living room PC, and one from Work laptop, which can't be reached](mockups/rack.png)
+
+- A remote session gets a tile in the place [01-core](../core/01-core.md#tiles) gives a new session's tile, with the marker, summary line, timer, tone, hover card, pull request chip, and task list [02-tiles](../rack/02-tiles.md) gives a local session's tile (user, 2026-12-02).
+- Its title line ends with the computer's name in the muted color, and a long title truncates before the name does.
+- Clicking a remote tile opens `claude://code/<id>`, where `<id>` is one of the session's Remote Control IDs.
+  The other computer's Plates reads those IDs from `bridgeSessionIds` in its Claude desktop app's file for the session, a field we found on macOS ([hooks log](../hooks/log.md#2026-12-02-a-link-with-a-sessions-remote-control-id-opens-it-on-another-computer)).
+  We haven't opened such a URL.
+  A click on the Mac, on the tile of one of the PC's sessions, would settle whether the Windows app's files have `bridgeSessionIds`, whether the Mac's app shows the session, and which ID in the list to use.
+  A click on the PC, on the tile of one of the Mac's sessions, would settle whether the Windows app takes `claude://code/<id>`.
+  Clicking the tile of a remote session that has no Remote Control ID, such as one in a terminal, does nothing, as clicking the tile of a local session the app doesn't keep does ([01-claude-code-hooks](../hooks/01-claude-code-hooks.md#opening-a-session)).
+- A remote tile's menu has the rows of a local session tile's menu except "New session here", since the session's folder is on the other computer.
+  The rack's New session, and the hotkey, start a session on this computer (user, 2026-12-03).
+- Dismissing, snoozing, setting a timer, and marking a turn read or unread change this computer's rack only, and each rack gives a remote tile a place of its own (user, 2026-12-02).
+  So a session you dismiss on the Mac stays on the PC's rack, and a turn you read on the PC stays unread on the Mac until you click its tile there.
+- The other computer sends each session's parent, so a remote sub-session sits under its parent's tile as [02-tiles](../rack/02-tiles.md#layout) says.
+- A remote tile ends and clears as a local one does ([02-tiles](../rack/02-tiles.md#session-tiles)).
+
+## Unreachable computers
+
+- When the link to a computer closes and the dial 1s later fails, that computer's tiles draw at 45% opacity, and each one's summary line says when the link closed, such as "Unreachable since 14:02", in the muted color (user, 2026-12-02).
+  Their timers keep running here, so a timer you set on one still rings.
+- When the link opens again, the other computer sends all its sessions, as [The link](#the-link) says, and each of its tiles takes the state that arrives.
+  A tile whose session the other computer no longer has shrinks out, as a cleared tile does.
+- How long Plates takes to notice that a link closed, such as after the other computer sleeps or drops its Wi-Fi, is unverified, and running the probe between the PC and the Mac will measure it ([link log](log.md#2026-12-02-iroh-links-two-endpoints-on-one-mac-directly-in-3ms-or-through-n0s-relay-in-73ms-and-turns-away-a-key-that-isnt-paired)).
+
+## Paired computers
+
+![The Paired computers page with nothing paired, and with two computers paired](mockups/paired-computers.png)
+
+- The grip band's menu has a "Paired computers…" row under "Start at login", and clicking it opens the Paired computers page where the menu was, as wide as the menu ([01-window](../rack/01-window.md#launching-and-quitting)) (user, 2026-12-02).
+- Under its title, "Paired computers", the page says "Open Plates on the other computer, then pair it here. Your own tiles stay on each computer." (user, 2026-12-03).
+- Under each paired computer's name, its card says how the link runs, and while its switch is on, how many of its sessions show here, such as "Direct · 1 session".
+  How the link runs is "Direct" with a green dot, "Via relay", or "Unreachable since 14:02".
+- Below a line, the card holds a "Show its sessions" switch and an Unpair button, the only two things you do to a paired computer (user, 2026-12-03).
+- The card says "Direct" while the connection's selected path goes directly to the other computer's IP address, and "Via relay" while it goes through a relay, which iroh reports for each path (read in iroh 1.5.0, `src/endpoint/connection.rs`, `Connection::paths`, and `src/socket/remote_map/remote_state/path_watcher.rs`, `Path::is_ip` and `Path::is_relay`, which [the probe](../../../experiments/areas/link/iroh-probe/) prints).
+- A computer's switch is on once you pair it.
+  Turning it off takes that computer's tiles off this rack and leaves the computer paired (user, 2026-12-02).
+  The other computer's own switch decides whether this computer's sessions show there.
+- Unpair shrinks the card out with an Undo button, as dismissing a tile does ([02-tiles](../rack/02-tiles.md#session-tiles)), and once the Undo goes, this computer forgets the other and closes the link with code 403, which tells the other to forget this one (user, 2026-12-03).
+  If you unpair Living room PC on the Mac while the PC can't be reached, the PC finds out when it next dials: the Mac closes that connection with code 403 too, and the PC drops the Mac from its Paired computers page.
+- "+ Pair", at the page's top right, opens the Pair a computer page, and that page's back arrow returns to Paired computers.
+- With nothing paired, the Paired computers page holds what the Pair a computer page holds, under its own title and subtitle (user, 2026-12-03).
+- Every action on the two pages and on the request tile is a button, so Cancel on the Mac and Decline on the PC, which both end a pairing, look alike.
+
+## Pairing
+
+![Pairing: the Mac shows a code, the PC's rack asks for it, and after a wrong code](mockups/pairing.png)
+
+The Pair a computer page lists, under "On this network", each unpaired copy of Plates that multicast DNS (mDNS) finds on the local network, by its computer's name, with a Pair button.
+Plates looks for as long as the page is open.
+For the page's first 10s, a line under the list says "Still looking", and after that the line goes, or says "No other Plates on this network" if Plates found none.
+Under "Not on this network", two buttons pair a computer that mDNS can't reach, as [Pairing by ID](#pairing-by-id) says.
+
+To pair the Mac with Living room PC:
+
+1. On the Mac, open "Paired computers…" from the grip band's menu.
+   You'll see the Paired computers page where the menu was, and, if nothing is paired yet, Living room PC under "On this network".
+2. If a computer is paired already, click + Pair.
+   You'll see Living room PC under "On this network".
+3. Click Pair beside Living room PC.
+   Its row becomes a card that says "Type this code on that computer", with 4 random digits and a Cancel button.
+4. Go to the PC.
+   Its rack shows a request tile at its top, "MacBook Pro wants to pair", with "Type the code the Mac shows", four boxes, and a Decline button.
+   The title names the Mac by its computer name, and the line under it calls it "the Mac" or "the PC" by its OS.
+5. Click the first box, and type the code the Mac shows.
+   The boxes take the keyboard as the field for adding a tile does ([01-window](../rack/01-window.md#focus)).
+   When you type the fourth digit, you'll see the request tile shrink out, and the Mac's page turn back into Paired computers with a card for Living room PC.
+   If the digits were wrong, you'll see the boxes clear, and the line above them say "Not the Mac's code. 2 tries left." in the approval text color ([02-tiles](../rack/02-tiles.md#colors-and-type)).
+
+- After a third wrong code, both computers end the pairing: the request tile shrinks out, and the Mac's card turns back into a row with Pair.
+- Cancel on the Mac, or Decline on the PC, ends the pairing on both.
+- A pairing you haven't finished 5 minutes after it started ends on both computers.
+- A computer shows one request at a time, and turns away a request from a computer you declined in the last 10 minutes.
+
+### Why a typed code
+
+- The code stops a computer you didn't mean from pairing with either of yours, such as another copy of Plates on the network that calls itself Living room PC.
+- The two computers run the code through SPAKE2, a password-authenticated key exchange (PAKE), with their endpoint IDs as its identities, so a computer that doesn't know the code can test one guess per pairing (documented, [RFC 9382](https://www.rfc-editor.org/rfc/rfc9382)).
+  An endpoint ID is the public key iroh names a computer by ([The link](#the-link)).
+  Each computer pairs only after the other proves it holds the key that the exchange gave it, which only a computer that knew the code can do.
+  With 3 tries, a computer that guesses pairs 3 times in 10,000.
+- Outside SPAKE2, the code never crosses the link, hashed or otherwise, since anyone holding a hash of a 4-digit code can try all 10,000 codes against it.
+- The RustCrypto `spake2` crate, whose newest stable release on crates.io is 0.4.0 as of 2026-12-03, implements SPAKE2 and leaves the proof of the key to us, as a second round trip after its `finish` (documented, [spake2 0.4.0](https://docs.rs/spake2/0.4.0/spake2/)).
+- The code is 4 digits rather than 6 because you carry it to another room in your head (user, 2026-12-03).
+- Comparing codes, with both computers showing the same digits and you clicking Pair on the second, would leave the first computer taking the second's word that you'd clicked, so a fake computer could pair with the Mac unseen.
+  Typing the code closes that gap and still takes one walk to the other computer (user, 2026-12-03).
+
+### Pairing by ID
+
+- "Copy this Mac's ID", or "Copy this PC's ID" on Windows, copies this computer's endpoint ID as text, which holds no IP address.
+- "Paste an ID", on the other computer, dials the pasted endpoint ID and starts a pairing as Pair does, so the computer you pasted on shows the 4 digits, and the one you copied from shows the request tile.
+- iroh finds a computer from its endpoint ID alone through n0's DNS, which holds the address of the computer's relay ([link log](log.md#2026-12-02-iroh-links-two-endpoints-on-one-mac-directly-in-3ms-or-through-n0s-relay-in-73ms-and-turns-away-a-key-that-isnt-paired)), so with the relay off, a pasted endpoint ID reaches a computer on the local network only (unverified, as [Saving](#saving) says).
+
+### Computer names
+
+- Each copy sends its computer's name, the name the OS gives it, over `plates/pair/1` to a copy that asks, and in its `hello` to each paired computer.
+  Which call gives that name on each OS is unverified until we build it.
+- Plates sets no user data on its endpoint (`Builder::user_data_for_address_lookup`), because iroh publishes an endpoint's user data to n0's DNS server as well as over mDNS (read in iroh 1.5.0, `src/address_lookup/pkarr.rs`, `PkarrPublisher::update_endpoint_data`, and in iroh-dns 1.5.0, `src/endpoint_info.rs`, `EndpointData::apply_filter`, which keeps the user data when it filters out the addresses).
+
+## The link
+
+- Each copy has one iroh endpoint, built with iroh's `presets::N0`, which adds n0's relays and DNS lookup, and with the mDNS lookup from `iroh-mdns-address-lookup` 0.6.1 added (read in iroh 1.5.0, `src/endpoint/presets.rs`, `N0`).
+  [Saving](#saving) says how the `relay` setting changes that build.
+- Its secret key is its identity, and its endpoint ID is the public key iroh derives from it.
+  Plates makes the secret key at its first start.
+- A connection names one of two protocols, by its Application-Layer Protocol Negotiation (ALPN) name:
+  - `plates/pair/1`, which any endpoint may open, asks a copy for its computer's name, and pairs two computers.
+  - `plates/link/1` carries sessions between paired computers.
+- The endpoint's `after_handshake` hook reads the protocol from `Connection::alpn`, and closes, with code 403, a `plates/link/1` connection from an endpoint that isn't paired, before either side sends anything, as the probe's hook did (read in iroh 1.5.0, `src/endpoint/hooks.rs`, `EndpointHooks::after_handshake`, and `src/endpoint/connection.rs`, `Connection::alpn`; [link log](log.md#2026-12-02-iroh-links-two-endpoints-on-one-mac-directly-in-3ms-or-through-n0s-relay-in-73ms-and-turns-away-a-key-that-isnt-paired)).
+- Each copy dials each paired computer when it starts, and again 1s after the link to it closes, waiting twice as long after each failed dial, up to 60s.
+  If two connections between the same two computers are open, both keep the one dialed by the computer whose endpoint ID comes first, compared byte by byte.
+- On `plates/link/1`, each side opens a unidirectional stream (`Connection::open_uni`, iroh 1.5.0) and sends JSON messages on it, one per line:
+
+| Message | Sent | Holds |
+| --- | --- | --- |
+| `hello` | first, and again when the sender's switch for the other computer changes | the sender's computer name, and whether it wants the other's sessions, which is its "Show its sessions" switch for the other computer |
+| `sessions` | after a `hello` that wants sessions | every session the sender has |
+| `session` | when one session changes, while the other wants sessions | that session |
+| `gone` | when the sender stops having a session | the session's ID |
+
+- A session in a message holds what its tile shows: its ID, parent, Remote Control IDs, title, state and when it started, summary line, last turn's message, wrap-up, background tasks, pull request, folder and branch, and task list.
+- A sender sends every session it has, those it dismissed included, since a dismissal stays on the computer you made it on.
+- How many bytes a link sends in a day is unmeasured ([decision 005](../../decisions/005-share-sessions-between-computers.md)).
+
+## Saving
+
+- In Plates' data folder, `link.key` holds the secret key, and `paired.json` holds each paired computer's endpoint ID, name, and "Show its sessions" switch.
+- Remote tiles go to `sessions.json` with the local ones, each with its computer's endpoint ID, so after a restart they keep their places, timers, and dismissals ([01-core](../core/01-core.md#saving)).
+  Until their link opens, they show as unreachable since the time Plates started.
+- `settings.json` holds the relay as `relay`, which Plates reads when it starts, and you change by editing `settings.json` while Plates is closed ([decision 005](../../decisions/005-share-sessions-between-computers.md)):
+  - Missing, the endpoint uses `presets::N0` as it comes, with n0's relays.
+  - A relay's URL, such as `"https://relay.example.com"`, is parsed as a `RelayUrl`, `url`, and adds `relay_mode(RelayMode::Custom(RelayMap::from(url)))` to the build, so the link uses your relay (read in iroh 1.5.0, `src/endpoint.rs`, `Builder::relay_mode` and `RelayMode`, and iroh-relay 1.5.0, `src/relay_map.rs`, `From<RelayUrl> for RelayMap`).
+  - `"off"` builds with `presets::N0DisableRelay`, which only turns the relays off (read in iroh 1.5.0, `src/endpoint/presets.rs`, `N0DisableRelay`).
+    `PkarrPublisher`'s default filter then publishes no address to n0's DNS, which leaves the link on the local network only (read in iroh 1.5.0, `src/address_lookup/pkarr.rs`, `PkarrPublisherBuilder::new` and `AddrFilter::relay_only`).
+    The preset's own doc comment says its DNS lookup publishes IP addresses, so this is unverified, and looking up the endpoint ID on n0's DNS with the relay off would settle it.
+
+## Left open
+
+- We haven't run a link between two computers, so a path through a network address translator (NAT), and whether Windows Defender Firewall's prompt or macOS's Local Network permission prompt appears for Plates, are unverified until the probe runs between the PC and the Mac.

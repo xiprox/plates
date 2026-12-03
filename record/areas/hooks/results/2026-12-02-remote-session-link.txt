@@ -1,0 +1,46 @@
+How the Claude desktop app opens a Claude Code session by its Remote Control ID.
+Read in the Claude desktop app 18.19841.1 for macOS, 2026-12-02, in app.asar,
+.vite/build/index.chunk-5hwqjxyP.js. Names are minified and change between builds. Nothing in
+the app was run or clicked.
+
+The claude:// handler's branch for the code host, after the code/new and code/continue cases
+from 2026-12-01:
+
+  let n=FW(`${qg}${a.pathname}`);
+  if(n&&(Zja(n)||PW(n)))return oMa(n,a,t,i),!0;
+
+  qg="/code"
+  function FW(e){let t=QQt.find((t=>e.startsWith(`${t}/`)));if(t===void 0)return null;
+    let n=e.slice(t.length+1).split("/",1)[0]??"";return TEa(n)&&!n.startsWith("draft_")?n:null}
+  function IW(e){return/^(cse|session)_/.test(e)}
+  Xja=/^(cse|session)_[A-Za-z0-9_-]+$/
+  function Zja(e){return IW(e)&&Xja.test(e)}
+
+So claude://code/session_<id> passes the ID to oMa, which logs "code session deep link" and
+navigates to the route SMa resolves:
+
+  async function SMa(e,t=!0){if(PW(e))return{route:Yg(e),resolved:"bridge_viewer"};
+    let n=await Hv(); ...
+    let r=await n.findSessionIdByBridgeSessionIdLoaded(e);
+    ...
+    return r?{route:n.getSessionRoute(r),resolved:"local_twin"}:{route:Yg(e),resolved:"bridge_viewer"}}
+
+A session this computer runs opens as itself ("local_twin"), and any other opens in the app's
+viewer for a Remote Control session ("bridge_viewer").
+
+The code/continue case takes only local_ IDs or "last":
+
+  Yja=/^local_[A-Za-z0-9-]{1,64}$/
+  function Qja(e){return e==="last"||e!==null&&Yja.test(e)}
+
+Where the IDs live: each session's file in
+~/Library/Application Support/Claude/claude-code-sessions/<account>/<org>/local_<id>.json has
+a field bridgeSessionIds, a list. Counted on our Mac, 2026-12-02:
+
+  session files:                               265
+  with a non-empty bridgeSessionIds:           254
+  without the field:                           11
+  IDs found in the files, by prefix:           session_ 411, cse_ 0
+
+Unverified: which entry of the list is the session's current Remote Control session, and what
+the viewer shows for an older one.

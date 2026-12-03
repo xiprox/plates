@@ -2,6 +2,34 @@
 
 What we found about Claude Code's hooks and the Claude desktop app, newest entry first.
 
+## 2026-12-02: The Claude desktop app's Remote Control state files hold only the Mac's own sessions
+
+**Asked:** can Plates on the Mac read the PC's sessions from the Claude desktop app's own files?
+
+**Expected:** no, since Remote Control reaches a session through the Anthropic API ([2026-11-15 entry](#2026-11-15-no-supported-channel-puts-a-message-into-a-claude-desktop-app-session)).
+
+**Found:** under `~/Library/Application Support/Claude/`, `remote-control-state.json` lists only the Mac's own folders that serve Remote Control, and `bridge-state.json` holds one entry, keyed by account and organization, with one local and one Remote Control session ID (measured on macOS 27.2.1, Claude desktop app 18.19841.1, 2026-12-02, [results/2026-12-02-remote-control-state.txt](results/2026-12-02-remote-control-state.txt)).
+We haven't looked in the app's `IndexedDB/` or `Local Storage/`, where the list of the PC's sessions the app shows may be cached.
+
+**Changed:** decision 005 needs a link of its own between the two copies of Plates.
+
+**Affects:** [decision 005](../../decisions/005-share-sessions-between-computers.md).
+
+## 2026-12-02: A link with a session's Remote Control ID opens it on another computer
+
+**Asked:** when the rack shows a session that runs on another computer, which link opens that session in this computer's Claude desktop app?
+
+**Expected:** none, since the [2026-11-15 entry](#2026-11-15-no-supported-channel-puts-a-message-into-a-claude-desktop-app-session) found that Remote Control reaches a session through the Anthropic API, and `code/continue` takes only the `local_` IDs the app gives the sessions it runs itself.
+
+**Found:** in the Claude desktop app 18.19841.1 for macOS, the `claude://` handler takes a path of `code/` and an ID that starts `session_` or `cse_`, such as `claude://code/session_<id>` (read in app.asar, `.vite/build/index.chunk-5hwqjxyP.js`, the branch that logs `code session deep link`; [results/2026-12-02-remote-session-link.txt](results/2026-12-02-remote-session-link.txt)).
+If a session this app runs has that ID among its Remote Control IDs, the link opens that session, and otherwise it opens the ID in the app's viewer for a Remote Control session.
+Each session's file keeps its Remote Control IDs in `bridgeSessionIds`, a list, and 254 of the 265 files on our Mac had at least one, all starting `session_` (measured on macOS 27.2.1, 2026-12-02).
+We haven't opened such a link, so whether the viewer shows another computer's session, and which entry of the list is the session's current one, are unverified.
+
+**Changed:** nothing in Plates. A tile for a session on another computer can carry the session's `bridgeSessionIds`, and a click on it can open `claude://code/<id>`.
+
+**Affects:** [decision 005](../../decisions/005-share-sessions-between-computers.md).
+
 
 ## 2026-12-01: The app's new-session link takes a folder, and maps a worktree's folder to its repository
 

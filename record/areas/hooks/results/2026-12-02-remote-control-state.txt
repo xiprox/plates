@@ -1,0 +1,33 @@
+The shape of the Claude desktop app's two Remote Control state files on our Mac, macOS 27.2.1,
+Claude desktop app 18.19841.1, 2026-12-02. Keys are as the files hold them, except the
+placeholders; values are shown only by type, or as booleans and small numbers.
+Under ~/Library/Application Support/Claude/.
+
+remote-control-state.json (909 bytes)
+  version: 1
+  telemetrySalt: str
+  identities:
+    <account>:<org>:
+      serve: "on"
+      folders:
+        <home>/dev/<project 1>:        { environmentId: str, keys: [1 item] }
+        <home>/<other folder>/<project 1>: { environmentId: str, keys: [1 item] }
+        <home>/dev/plates:             { environmentId: str, keys: [1 item] }
+      pendingDelete: []
+      pendingUnarchive: []
+      approvedFolders: []
+  unarchivesOwedOnly: true
+
+bridge-state.json (614 bytes)
+  <account>:<org>:
+    enabled: true
+    userConsented: true
+    environmentId: str
+    localSessionId: str
+    remoteSessionId: str
+    processedMessageUuids: [4 items]
+    pendingProcessedAcks: []
+    lastDispatchMessageAt: int
+
+The three folders are folders on this Mac. Neither file names a session that runs on another
+computer. We didn't look in the app's IndexedDB/, Local Storage/, or Session Storage/.

@@ -6,6 +6,9 @@ Depends on:  nothing.
 Decides:     Who Plates is for, its aims, and its non-goals.
 ```
 
+> **Note**
+> [Decision 005](../../decisions/005-share-sessions-between-computers.md) reverses the first non-goal, "Syncing tiles or sessions between the PC and the Mac", for sessions: each computer's rack shows the sessions running on your other computers too, and your own tiles stay on the computer you add them on.
+
 Plates is built for us first: one person running several Claude Code sessions in the Claude desktop app, with other work beside them, on a Windows PC and a Mac.
 It keeps every session and every other thing being juggled in view, so none of them is forgotten for an hour.
 When two choices are otherwise even, Plates takes the calmer one, because it's meant to work as a focus aid rather than another source of noise (user, 2026-11-15).
