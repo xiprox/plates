@@ -279,6 +279,7 @@ pub fn showcase(capture: Option<PathBuf>, tasks: bool) {
             );
             cx.notify();
         });
+        view.update(cx, |this, _| this.showcase_computers());
         if tasks || capture.is_some() {
             let open = capture.is_none();
             view.update(cx, |this, cx| this.showcase_tasks(card_tile, open, cx));
@@ -331,26 +332,42 @@ fn save_picture(
         view.update(cx, |this, cx| this.showcase_card(tile, cx))
             .ok();
         cx.background_executor().timer(SETTLE).await;
+        let bounds = |window: AnyWindowHandle, cx: &mut AsyncApp| {
+            window
+                .update(cx, |_, window, _| window.bounds().origin)
+                .map_err(|e| e.to_string())
+        };
+        // A picture of a popup window, with how far right of the rack's window and down it sits.
+        let popup = |w: Option<AnyWindowHandle>, rack_at: Point<Pixels>, cx: &mut AsyncApp| {
+            let Some(w) = w else {
+                return Ok(None);
+            };
+            let at = bounds(w, cx)?;
+            let (dx, dy) = (at.x - rack_at.x, at.y - rack_at.y);
+            Ok::<_, String>(Some((draw(w, cx)?, f32::from(dx), f32::from(dy))))
+        };
+        let rack = draw(window, cx);
+        let rack_at = bounds(window, cx);
+        let card_window = view
+            .read_with(cx, |this, _| this.card_window())
+            .ok()
+            .flatten();
+        let card = rack_at.clone().and_then(|at| popup(card_window, at, cx));
+        // The fourth rack shows the Paired computers page open under its band, as the rack's menu
+        // opens it.
+        view.update(cx, |this, cx| {
+            this.close_card(cx);
+            this.open_computers(cx);
+        })
+        .ok();
+        cx.background_executor().timer(SETTLE).await;
+        let page_window = view
+            .read_with(cx, |this, _| this.computers_window.map(Into::into))
+            .ok()
+            .flatten();
+        let page = rack_at.clone().and_then(|at| popup(page_window, at, cx));
         let saved = (|| {
-            let list = list?;
-            let bounds = |window: AnyWindowHandle, cx: &mut AsyncApp| {
-                window
-                    .update(cx, |_, window, _| window.bounds().origin)
-                    .map_err(|e| e.to_string())
-            };
-            let rack = draw(window, cx)?;
-            let rack_at = bounds(window, cx)?;
-            let card_window = view
-                .read_with(cx, |this, _| this.card_window())
-                .map_err(|e| e.to_string())?;
-            let card = match card_window {
-                Some(w) => {
-                    let at = bounds(w, cx)?;
-                    let (dx, dy) = (at.x - rack_at.x, at.y - rack_at.y);
-                    Some((draw(w, cx)?, f32::from(dx), f32::from(dy)))
-                }
-                None => None,
-            };
+            let (list, rack, card, page) = (list?, rack?, card?, page?);
             // The capture runs once, on the Mac, so a step that didn't happen says so rather
             // than leaving a picture that looks finished.
             if list.height <= rack.height {
@@ -359,11 +376,17 @@ fn save_picture(
             if card.is_none() {
                 eprintln!("The card didn't open, so the picture has no rack with a card.");
             }
-            let picture = showcase::compose(
-                &rack,
-                Some(&list),
-                card.as_ref().map(|(c, x, y)| (c, *x, *y)),
-            );
+            if page.is_none() {
+                eprintln!(
+                    "The Paired computers page didn't open, so the picture has no rack with it."
+                );
+            }
+            let over: Vec<(&showcase::Picture, f32, f32)> = card
+                .iter()
+                .chain(page.iter())
+                .map(|(p, x, y)| (p, *x, *y))
+                .collect();
+            let picture = showcase::compose(&rack, Some(&list), &over);
             write_png(&path, picture.width, picture.height, &picture.rgba)
         })();
         match saved {

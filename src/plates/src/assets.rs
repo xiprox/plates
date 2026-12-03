@@ -119,6 +119,24 @@ fn icon(name: &str) -> Option<String> {
             "0 0 24 24",
             format!(r#"<path d="M12 5v14M5 12h14" {STROKE} stroke-width="1.8"/>"#),
         ),
+        // A screen on a stand, for each computer on the Paired computers page.
+        "computer.svg" => svg(
+            "0 0 24 24",
+            format!(
+                r#"<g {STROKE} stroke-width="1.7"><rect x="3.5" y="4.5" width="17" height="11.5" rx="1.5"/><path d="M12 16v3.5M8 19.5h8"/></g>"#
+            ),
+        ),
+        // Two links of a chain, for the request tile a pairing puts on the other computer's rack.
+        "link.svg" => svg(
+            "0 0 24 24",
+            format!(
+                r#"<g {STROKE} stroke-width="1.8"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></g>"#
+            ),
+        ),
+        "chevron-left.svg" => svg(
+            "0 0 24 24",
+            format!(r#"<path d="M14.5 6.5L9 12l5.5 5.5" {STROKE} stroke-width="1.9"/>"#),
+        ),
         _ => return None,
     })
 }

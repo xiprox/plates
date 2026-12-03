@@ -25,7 +25,7 @@ const LIST_W: f32 = 260.;
 
 /// The rack's own menu is wider still, for "Connect to Claude Code" and "Update needed" side by
 /// side, which take 245px with the gap between them, and it still fits inside the 304px rack.
-const RACK_MENU_W: f32 = 284.;
+pub(crate) const RACK_MENU_W: f32 = 284.;
 
 /// How many rows the archive's list shows before it scrolls.
 const ARCHIVE_ROWS: usize = 8;
@@ -48,8 +48,9 @@ pub enum MenuKind {
     /// A tile, from its text: whether a finished session's row marks its turn read or unread, and
     /// what the row that takes the tile off the rack does, which the rack works out as it opens
     /// the menu, since the menu's first frame is drawn while the rack is still handling the
-    /// click. (read in gpui-pre 0.3.12, src/app.rs, App::open_window)
-    Tile(TileId, Option<bool>, TakeOff),
+    /// click. (read in gpui-pre 0.3.12, src/app.rs, App::open_window) The last field says
+    /// whether the session runs on this computer, where "New session here" can open its folder.
+    Tile(TileId, Option<bool>, TakeOff, bool),
     /// The snoozed tiles, from the moon in the grip band, with how many there were as it opened.
     Snoozed { count: usize },
     /// The tiles you removed, from the archive's box in the grip band, with how many there were
@@ -80,11 +81,12 @@ impl MenuKind {
             // A 6px pad top and bottom, a 23px heading, six 32px rows to remind you in, a 27px
             // heading, four 32px rows to snooze for, and a 1px border.
             MenuKind::Timer(_) => 384.,
-            // A 6px pad top and bottom, four 32px rows, and a 1px border.
-            MenuKind::Rack { .. } => 141.,
+            // A 6px pad top and bottom, five 32px rows, and a 1px border.
+            MenuKind::Rack { .. } => 173.,
             // A 6px pad top and bottom, a 32px row each, and a 1px border.
-            MenuKind::Tile(_, read, take_off) => {
-                let rows = 1 + usize::from(read.is_some()) + usize::from(take_off.on_session());
+            MenuKind::Tile(_, read, take_off, here) => {
+                let rows =
+                    1 + usize::from(read.is_some()) + usize::from(take_off.on_session() && here);
                 14. + 32. * rows as f32
             }
             // A 6px pad top and bottom, a 23px heading, a 32px row per tile, and a 1px border.
@@ -476,6 +478,14 @@ impl MenuView {
                     this.close(window, cx);
                 }))
                 .into_any_element(),
+            Self::row("computers", "Paired computers\u{2026}")
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.close(window, cx);
+                    this.rack
+                        .update(cx, |rack, cx| rack.open_computers(cx))
+                        .ok();
+                }))
+                .into_any_element(),
             self.update_row(cx),
             Self::row("quit", "Quit Plates")
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -543,10 +553,13 @@ impl MenuView {
         tile: TileId,
         read: Option<bool>,
         take_off: TakeOff,
+        here: bool,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let mut items = Vec::new();
-        if take_off.on_session() {
+        // A session on another computer has its folder there, and the rack starts sessions on
+        // this computer only (user, 2026-12-03).
+        if take_off.on_session() && here {
             items.push(
                 Self::row("new-session", "New session here")
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -636,7 +649,9 @@ impl Render for MenuView {
         let items = match self.kind {
             MenuKind::Timer(tile) => self.timer_items(tile, cx),
             MenuKind::Rack { login, connection } => self.rack_items(login, connection, cx),
-            MenuKind::Tile(tile, read, take_off) => self.tile_items(tile, read, take_off, cx),
+            MenuKind::Tile(tile, read, take_off, here) => {
+                self.tile_items(tile, read, take_off, here, cx)
+            }
             MenuKind::Snoozed { .. } => self.snoozed_items(cx),
             MenuKind::Archived { .. } => self.archived_items(cx),
         };
@@ -677,6 +692,25 @@ fn ago(at: SystemTime, now: SystemTime) -> String {
     }
 }
 
+// Seconds since 1970 on the local clock.
+fn local_secs(t: SystemTime, utc_offset: i64) -> i64 {
+    t.duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64)
+        + utc_offset
+}
+
+/// A time of day on the clock you read, such as "18:22", or "6:22 PM" on a 12-hour clock.
+pub(crate) fn clock(t: SystemTime, utc_offset: i64, hours24: bool) -> String {
+    let at = local_secs(t, utc_offset);
+    let (hour, minute) = (at.rem_euclid(86_400) / 3600, at.rem_euclid(3600) / 60);
+    if hours24 {
+        format!("{hour:02}:{minute:02}")
+    } else {
+        let half = if hour < 12 { "AM" } else { "PM" };
+        format!("{}:{minute:02} {half}", (hour + 11) % 12 + 1)
+    }
+}
+
 // A length in hours as a menu row says it, after `lead`: "1 hour", or "For 2 hours".
 fn hours(h: u32, lead: &str) -> String {
     let unit = if h == 1 { "hour" } else { "hours" };
@@ -687,19 +721,8 @@ fn hours(h: u32, lead: &str) -> String {
 // or "Returns 16:30" later today, and "Returns tomorrow 4:00 AM" or "Returns tomorrow 04:00" on
 // a later day (user, 2026-11-16).
 fn back_at(ends: SystemTime, now: SystemTime, utc_offset: i64, hours24: bool) -> String {
-    let local = |t: SystemTime| {
-        t.duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs() as i64)
-            + utc_offset
-    };
-    let (at, today) = (local(ends), local(now));
-    let (hour, minute) = (at.rem_euclid(86_400) / 3600, at.rem_euclid(3600) / 60);
-    let clock = if hours24 {
-        format!("{hour:02}:{minute:02}")
-    } else {
-        let half = if hour < 12 { "AM" } else { "PM" };
-        format!("{}:{minute:02} {half}", (hour + 11) % 12 + 1)
-    };
+    let (at, today) = (local_secs(ends, utc_offset), local_secs(now, utc_offset));
+    let clock = clock(ends, utc_offset, hours24);
     if at.div_euclid(86_400) == today.div_euclid(86_400) {
         format!("Returns {clock}")
     } else {

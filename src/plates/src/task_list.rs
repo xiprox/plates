@@ -354,9 +354,18 @@ fn all_closed(list: &TaskList) -> bool {
 impl RackView {
     /// The task list a tile shows, or none for a tile whose session keeps none, or whose list
     /// has no tasks.
-    pub(crate) fn list_of(&self, t: &Tile) -> Option<&TaskList> {
-        let list = self.task_lists.get(list_key(t)?)?;
+    pub(crate) fn list_of<'a>(&'a self, t: &'a Tile) -> Option<&'a TaskList> {
+        let list = self.tasks_of(t)?;
         (!list.tasks.is_empty()).then_some(list)
+    }
+
+    /// A tile's task list as its session keeps it: in the tasks folder for a session on this
+    /// computer, or as the other computer sent it for a remote session.
+    pub(crate) fn tasks_of<'a>(&'a self, t: &'a Tile) -> Option<&'a TaskList> {
+        match t.session()?.remote.as_ref() {
+            Some(remote) => remote.tasks.as_ref(),
+            None => self.task_lists.get(list_key(t)?),
+        }
     }
 
     fn section_target(&self, t: &Tile) -> f32 {

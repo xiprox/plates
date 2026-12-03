@@ -75,6 +75,23 @@ pub struct AppSession {
     pub pulls: Vec<PullLink>,
     /// Whether the app archived the session, its `isArchived`.
     pub archived: bool,
+    /// The session's Remote Control IDs, its `bridgeSessionIds`, which another computer's app
+    /// opens it by.
+    pub control_ids: Vec<String>,
+}
+
+/// The link that opens a session running on another computer, by one of its Remote Control IDs:
+/// `claude://code/session_<id>`. The app takes an ID that starts `session_` or `cse_` (read in
+/// the Claude desktop app 18.19841.1 for macOS; measured on Windows 11 25H2, 2026-12-03,
+/// record/areas/hooks/log.md). Any other text makes no link, so a file's odd entry can't make one
+/// that opens something else.
+pub fn remote_link(control_id: &str) -> Option<String> {
+    let rest = control_id
+        .strip_prefix("session_")
+        .or_else(|| control_id.strip_prefix("cse_"))?;
+    let ok =
+        !rest.is_empty() && rest.len() <= 64 && rest.chars().all(|c| c.is_ascii_alphanumeric());
+    ok.then(|| format!("claude://code/{control_id}"))
 }
 
 /// The link that opens a session in the app by its own ID:
@@ -270,6 +287,16 @@ fn read_session(file: &Path, session_id: &str) -> Option<AppSession> {
         cli_id: text("cliSessionId"),
         pulls: pulls::links(v.get("prs")),
         archived: v.get("isArchived").and_then(Value::as_bool) == Some(true),
+        control_ids: v
+            .get("bridgeSessionIds")
+            .and_then(Value::as_array)
+            .map(|ids| {
+                ids.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default(),
     })
 }
 
@@ -450,5 +477,17 @@ mod tests {
         let since = SystemTime::now() - Duration::from_secs(30);
         assert_eq!(search(&dir, "abc", Some(since)), None);
         assert_eq!(search(&dir, "abc", None), Some(path));
+    }
+
+    #[test]
+    fn a_remote_link_takes_only_a_remote_control_id() {
+        assert_eq!(
+            remote_link("session_01HR2gEwX5UpopN3YBYbFR7H").as_deref(),
+            Some("claude://code/session_01HR2gEwX5UpopN3YBYbFR7H")
+        );
+        assert!(remote_link("cse_01HR2gEw").is_some());
+        assert_eq!(remote_link("local_e4c2b1b0-16ce"), None);
+        assert_eq!(remote_link("session_"), None);
+        assert_eq!(remote_link("session_x/../new"), None);
     }
 }

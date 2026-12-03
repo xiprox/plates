@@ -8,9 +8,10 @@ use std::{
 
 use crate::{
     desktop::AppSession,
+    remote::{self, Shared},
     session::{
-        COMPACTED, CarriedWait, RECENT_TOOLS, Recent, Session, SessionEvent, SessionState, Step,
-        finished, first_line, message_line, prompt_title,
+        COMPACTED, CarriedWait, RECENT_TOOLS, Recent, Remote, Session, SessionEvent, SessionState,
+        Step, finished, first_line, message_line, prompt_title,
     },
     timer::{DEFAULT_MINUTES, Timer},
 };
@@ -48,6 +49,38 @@ fn take_in_hand(tile: &mut Tile) {
     if let Body::Session(s) = &mut tile.body {
         s.own_timer = true;
     }
+}
+
+/// Puts a session's tile in `to` from `now`, with the timer that state starts with.
+fn enter(s: &mut Session, timer: &mut Timer, to: SessionState, now: SystemTime) {
+    s.state = to;
+    s.state_since = now;
+    // A done tile is an unread one you read, so reading it starts no new state for the link.
+    if to != SessionState::Done {
+        s.turned_at = now;
+    }
+    s.read = false;
+    s.own_timer = false;
+    // A reminder for tomorrow is for when you're back, so the session's turns leave it.
+    if timer.is_tomorrow() {
+        return;
+    }
+    *timer = match to {
+        SessionState::YourTurn | SessionState::NeedsApproval => Timer::start(now, DEFAULT_MINUTES),
+        SessionState::Working
+        | SessionState::Unread
+        | SessionState::Done
+        | SessionState::Waiting
+        | SessionState::Ended => Timer::Idle,
+        SessionState::New => *timer,
+    };
+}
+
+/// Whether a tile is one of `computer`'s sessions.
+fn runs_on(tile: &Tile, computer: &str) -> bool {
+    tile.session()
+        .and_then(|s| s.remote.as_ref())
+        .is_some_and(|r| r.computer == computer)
 }
 
 /// Clears what a session keeps of its last turn, as a new turn starts.
@@ -175,7 +208,7 @@ impl Removed {
         std::iter::once(&self.tile)
             .chain(&self.family)
             .filter_map(Tile::session)
-            .filter(|s| s.state == SessionState::Ended)
+            .filter(|s| s.state == SessionState::Ended && s.remote.is_none())
             .map(|s| s.list_key().to_string())
             .collect()
     }
@@ -295,28 +328,7 @@ impl Rack {
         let was = s.state;
         s.folder = folder.to_path_buf();
 
-        // Puts the tile in `to` from now, with the timer that state starts with.
-        let enter = |s: &mut Session, timer: &mut Timer, to: SessionState| {
-            s.state = to;
-            s.state_since = now;
-            s.read = false;
-            s.own_timer = false;
-            // A reminder for tomorrow is for when you're back, so the session's turns leave it.
-            if timer.is_tomorrow() {
-                return;
-            }
-            *timer = match to {
-                SessionState::YourTurn | SessionState::NeedsApproval => {
-                    Timer::start(now, DEFAULT_MINUTES)
-                }
-                SessionState::Working
-                | SessionState::Unread
-                | SessionState::Done
-                | SessionState::Waiting
-                | SessionState::Ended => Timer::Idle,
-                SessionState::New => *timer,
-            };
-        };
+        let enter = |s: &mut Session, timer: &mut Timer, to: SessionState| enter(s, timer, to, now);
         let set_state = |s: &mut Session, timer: &mut Timer, to: SessionState| {
             if s.state != to {
                 enter(s, timer, to);
@@ -718,9 +730,11 @@ impl Rack {
                     .is_none_or(|ended| now < ended + ENDED_CLEARS_AFTER)
         };
         let cleared = self.tiles.iter().filter(|t| !stays(t));
+        // A remote session's task list is the other computer's, so no file here goes with it.
         self.gone.extend(
             cleared
                 .filter_map(|t| t.session())
+                .filter(|s| s.remote.is_none())
                 .map(|s| s.list_key().to_string()),
         );
         self.tiles.retain(stays);
@@ -1075,6 +1089,7 @@ impl Rack {
             s.app_id = app.id.clone();
         }
         s.pulls = app.pulls.clone();
+        s.control_ids = app.control_ids.clone();
         if s.app_parent == app.parent {
             return false;
         }
@@ -1102,6 +1117,219 @@ impl Rack {
     /// Whether the rack shows the session, or holds it dismissed.
     pub fn knows(&self, session_id: &str) -> bool {
         self.session(session_id).is_some()
+    }
+
+    /// The sessions that run on this computer, shown and dismissed, which the link shares with
+    /// the computers you paired, since a dismissal stays on the computer you made it on.
+    pub fn local_sessions(&self) -> impl Iterator<Item = &Session> {
+        self.session_tiles()
+            .filter_map(|(t, _)| t.session())
+            .filter(|s| s.remote.is_none())
+    }
+
+    /// Takes in one session that `computer`, named `name`, sent, adding its tile where a new
+    /// session's tile goes, and returns the tile's id, or `None` for an ended session the rack
+    /// has no tile for, such as one you cleared. A new state from the other computer starts or
+    /// stops the tile's timer as a local session's change does. Its other news, such as a new
+    /// summary line, leaves what you did to the tile here, such as reading or dismissing it, as
+    /// it was (record/areas/link/01-link.md).
+    pub fn mirror(
+        &mut self,
+        computer: &str,
+        name: &str,
+        shared: Shared,
+        now: SystemTime,
+    ) -> Option<TileId> {
+        let key = remote::tile_id(computer, &shared.id);
+        let prefixed = |id: &Option<String>| id.as_deref().map(|id| remote::tile_id(computer, id));
+        let place = match self.place_of(&key) {
+            Some(place) => place,
+            None if shared.state == SessionState::Ended => return None,
+            None => {
+                let mut session = Session::new(&key, &shared.folder, now);
+                session.app_id = prefixed(&shared.app_id);
+                session.app_parent = prefixed(&shared.parent);
+                session.remote = Some(Remote {
+                    computer: computer.to_string(),
+                    name: name.to_string(),
+                    id: shared.id.clone(),
+                    branch: None,
+                    tasks: None,
+                    unreachable_since: None,
+                    sent: None,
+                });
+                let index = self.session_slot(session.app_parent.as_deref());
+                let tile = Tile {
+                    id: self.new_id(),
+                    body: Body::Session(session),
+                    timer: Timer::Idle,
+                    need: None,
+                };
+                self.tiles.insert(index, tile);
+                Place::Shown(index)
+            }
+        };
+        let tile = match place {
+            Place::Shown(i) => &mut self.tiles[i],
+            Place::Hidden(i) => &mut self.hidden[i],
+        };
+        let Body::Session(s) = &mut tile.body else {
+            unreachable!("the tile found by its session id holds that session");
+        };
+        let turned = if shared.turned_at > 0 {
+            shared.turned_at
+        } else {
+            shared.state_since
+        };
+        let sent = (shared.state, turned);
+        let was = s
+            .remote
+            .as_ref()
+            .and_then(|r| r.sent)
+            .map(|(state, _)| state);
+        let changed = s.remote.as_ref().and_then(|r| r.sent) != Some(sent);
+        if changed {
+            enter(s, &mut tile.timer, shared.state, now);
+            s.state_since = remote::time(shared.state_since);
+            s.turned_at = s.state_since;
+            if shared.pinged {
+                s.pinged_at = Some(s.state_since);
+            }
+        }
+        s.folder = shared.folder.clone();
+        s.app_title = Some(shared.title.clone());
+        s.app_id = prefixed(&shared.app_id);
+        s.app_parent = prefixed(&shared.parent);
+        s.summary = shared.summary.clone();
+        s.line = shared.line.clone();
+        s.message = shared.message.clone();
+        s.wrap_up = shared.wrap_up.clone();
+        s.background = shared.background.clone();
+        s.plan = shared.steps();
+        s.recent = shared.recents();
+        s.question = shared.question;
+        s.asks = shared.asks;
+        s.ended_at = shared.ended_at.map(remote::time);
+        s.pulls = shared.pull_links();
+        s.control_ids = shared.control_ids.clone();
+        if let Some(r) = &mut s.remote {
+            r.name = name.to_string();
+            r.branch = shared.branch.clone();
+            r.tasks = shared.tasks.clone();
+            r.unreachable_since = None;
+            r.sent = Some(sent);
+        }
+        let id = tile.id;
+        let state = shared.state;
+        let needs_you = changed
+            && matches!(
+                state,
+                SessionState::NeedsApproval | SessionState::YourTurn | SessionState::Unread
+            );
+        // A turn that starts from your turn, unread, or done is a prompt you sent, as the other
+        // computer has no other way to start one. The other computer sends a done turn as
+        // unread, since only reading it there makes it done.
+        let new_turn = changed
+            && state == SessionState::Working
+            && was.is_none_or(|was| {
+                matches!(
+                    was,
+                    SessionState::YourTurn
+                        | SessionState::Unread
+                        | SessionState::Done
+                        | SessionState::New
+                        | SessionState::Ended
+                )
+            });
+        match place {
+            Place::Shown(_) => tile.refresh_need(now),
+            Place::Hidden(i) if (new_turn || needs_you) && !snoozed(&self.hidden[i]) => {
+                let mut tile = self.hidden.remove(i);
+                returned(&mut tile);
+                tile.refresh_need(now);
+                let parent = tile.session().and_then(|s| s.app_parent.clone());
+                let index = self.session_slot(parent.as_deref());
+                self.tiles.insert(index, tile);
+            }
+            Place::Hidden(i) if state == SessionState::Ended => {
+                self.hidden.remove(i);
+            }
+            Place::Hidden(_) => {}
+        }
+        Some(id)
+    }
+
+    /// Takes in every session `computer` sent at once, as it sends them when the link opens, and
+    /// takes off the tiles of its sessions that weren't among them.
+    pub fn mirror_all(
+        &mut self,
+        computer: &str,
+        name: &str,
+        sessions: Vec<Shared>,
+        now: SystemTime,
+    ) {
+        let keep: Vec<String> = sessions.iter().map(|s| s.id.clone()).collect();
+        for shared in sessions {
+            self.mirror(computer, name, shared, now);
+        }
+        let gone = |t: &Tile| {
+            t.session()
+                .and_then(|s| s.remote.as_ref())
+                .is_some_and(|r| r.computer == computer && !keep.contains(&r.id))
+        };
+        self.tiles.retain(|t| !gone(t));
+        self.hidden.retain(|t| !gone(t));
+    }
+
+    /// Takes off the tile of a session `computer` sent `gone` for, shown or dismissed, and
+    /// returns whether it had one.
+    pub fn forget_remote(&mut self, computer: &str, id: &str) -> bool {
+        let key = remote::tile_id(computer, id);
+        let before = self.tiles.len() + self.hidden.len();
+        self.tiles.retain(|t| !holds(t, &key));
+        self.hidden.retain(|t| !holds(t, &key));
+        self.tiles.len() + self.hidden.len() != before
+    }
+
+    /// Takes off every tile of `computer`'s sessions, as turning off its switch or unpairing it
+    /// does, and returns whether there were any.
+    pub fn drop_computer(&mut self, computer: &str) -> bool {
+        let before = self.tiles.len() + self.hidden.len();
+        self.tiles.retain(|t| !runs_on(t, computer));
+        self.hidden.retain(|t| !runs_on(t, computer));
+        self.archive.retain(|a| !runs_on(&a.tile, computer));
+        self.tiles.len() + self.hidden.len() != before
+    }
+
+    /// The computers the rack holds remote tiles of, shown or dismissed.
+    pub fn remote_computers(&self) -> Vec<String> {
+        let mut computers: Vec<String> = self
+            .tiles
+            .iter()
+            .chain(&self.hidden)
+            .filter_map(|t| t.session()?.remote.as_ref())
+            .map(|r| r.computer.clone())
+            .collect();
+        computers.sort();
+        computers.dedup();
+        computers
+    }
+
+    /// Marks `computer`'s tiles unreachable since `since`, or reachable for `None`, and returns
+    /// whether any changed.
+    pub fn set_unreachable(&mut self, computer: &str, since: Option<SystemTime>) -> bool {
+        let mut changed = false;
+        for tile in self.tiles.iter_mut().chain(self.hidden.iter_mut()) {
+            if let Body::Session(s) = &mut tile.body
+                && let Some(r) = &mut s.remote
+                && r.computer == computer
+                && r.unreachable_since.is_some() != since.is_some()
+            {
+                r.unreachable_since = since;
+                changed = true;
+            }
+        }
+        changed
     }
 
     /// Reads an unread session's tile, as clicking it does. It returns whether the tile changed.
@@ -3438,5 +3666,195 @@ mod tests {
         assert!(!rack.knows("shown") && !rack.knows("dismissed"));
         assert_eq!(rack.take_gone().len(), 2);
         assert_eq!(rack.archived_in_app("shown"), None);
+    }
+
+    fn shared(id: &str, state: SessionState, since: u64) -> Shared {
+        Shared {
+            id: id.into(),
+            folder: "C:\\work\\api".into(),
+            title: "Dataset export".into(),
+            app_id: Some(format!("local_{id}")),
+            parent: None,
+            state,
+            state_since: 1_800_000_000_000 + since * 1000,
+            turned_at: 0,
+            summary: None,
+            line: Some("Reading schema.sql".into()),
+            message: None,
+            wrap_up: None,
+            background: Vec::new(),
+            plan: Vec::new(),
+            recent: Vec::new(),
+            question: false,
+            asks: None,
+            pinged: false,
+            ended_at: None,
+            pulls: Vec::new(),
+            control_ids: vec!["session_01abc".into()],
+            branch: Some("main".into()),
+            tasks: None,
+        }
+    }
+
+    #[test]
+    fn a_remote_session_gets_a_tile_whose_timer_runs_here() {
+        let mut rack = Rack::new();
+        apply(&mut rack, "local", started(), 0);
+        let id = rack
+            .mirror(
+                "pc",
+                "Living room PC",
+                shared("a", SessionState::Working, 1),
+                at(2),
+            )
+            .unwrap();
+        assert_eq!(rack.tiles().len(), 2);
+        let s = session(&rack, id);
+        assert_eq!(s.id, "pc/a");
+        assert_eq!(s.title(), "Dataset export");
+        assert_eq!(s.line.as_deref(), Some("Reading schema.sql"));
+        assert_eq!(s.app_id.as_deref(), Some("pc/local_a"));
+        assert_eq!(s.remote.as_ref().unwrap().name, "Living room PC");
+        assert!(
+            !rack.knows("a"),
+            "a local event for the same ID can't reach the remote tile"
+        );
+
+        rack.mirror(
+            "pc",
+            "Living room PC",
+            shared("a", SessionState::YourTurn, 5),
+            at(6),
+        );
+        let tile = rack.tile(id).unwrap();
+        assert!(matches!(tile.timer, Timer::Running { .. }));
+        assert_eq!(tile.need.map(|(n, _)| n), Some(Need::YourTurn));
+        // A tick leaves the line the other computer sent.
+        rack.tick(at(600));
+        assert_eq!(
+            session(&rack, id).line.as_deref(),
+            Some("Reading schema.sql")
+        );
+    }
+
+    #[test]
+    fn a_dismissed_remote_session_comes_back_when_it_needs_you() {
+        let mut rack = Rack::new();
+        let id = rack
+            .mirror("pc", "PC", shared("a", SessionState::Working, 1), at(1))
+            .unwrap();
+        rack.remove(id, at(2)).unwrap();
+        assert!(rack.tiles().is_empty());
+        rack.mirror("pc", "PC", shared("a", SessionState::Working, 3), at(3));
+        assert!(
+            rack.tiles().is_empty(),
+            "the same state leaves it dismissed"
+        );
+        rack.mirror(
+            "pc",
+            "PC",
+            shared("a", SessionState::NeedsApproval, 4),
+            at(4),
+        );
+        assert_eq!(rack.tiles().len(), 1);
+    }
+
+    #[test]
+    fn a_computer_s_tiles_dim_go_and_come_back_as_its_link_does() {
+        let mut rack = Rack::new();
+        rack.mirror("pc", "PC", shared("a", SessionState::Working, 1), at(1));
+        rack.mirror("pc", "PC", shared("b", SessionState::Done, 1), at(1));
+        rack.mirror(
+            "laptop",
+            "Laptop",
+            shared("a", SessionState::Done, 1),
+            at(1),
+        );
+        assert_eq!(rack.tiles().len(), 3);
+
+        assert!(rack.set_unreachable("pc", Some(at(10))));
+        let down = |rack: &Rack| {
+            rack.tiles()
+                .iter()
+                .filter(|t| {
+                    t.session()
+                        .unwrap()
+                        .remote
+                        .as_ref()
+                        .unwrap()
+                        .unreachable_since
+                        .is_some()
+                })
+                .count()
+        };
+        assert_eq!(down(&rack), 2);
+        assert!(!rack.set_unreachable("pc", Some(at(11))), "already down");
+
+        // The link opens again with only one of the two sessions.
+        rack.mirror_all("pc", "PC", vec![shared("b", SessionState::Done, 1)], at(20));
+        assert_eq!(rack.tiles().len(), 2);
+        assert_eq!(down(&rack), 0);
+
+        assert!(rack.forget_remote("pc", "b"));
+        assert!(rack.drop_computer("laptop"));
+        assert!(rack.tiles().is_empty());
+    }
+
+    #[test]
+    fn what_you_do_to_a_remote_tile_holds_when_the_other_computer_sends_it_again() {
+        let mut rack = Rack::new();
+        let id = rack
+            .mirror("pc", "PC", shared("a", SessionState::Unread, 5), at(5))
+            .unwrap();
+        assert!(rack.mark_read(id, at(6)));
+        // News about the same turn, such as a new task list, leaves the read here.
+        rack.mirror("pc", "PC", shared("a", SessionState::Unread, 5), at(7));
+        rack.mirror_all(
+            "pc",
+            "PC",
+            vec![shared("a", SessionState::Unread, 5)],
+            at(8),
+        );
+        assert_eq!(session(&rack, id).state, SessionState::Done);
+        // A new turn is news.
+        rack.mirror("pc", "PC", shared("a", SessionState::Unread, 9), at(9));
+        assert_eq!(session(&rack, id).state, SessionState::Unread);
+
+        // A dismissed tile stays dismissed through a resend of the same turn.
+        rack.remove(id, at(10)).unwrap();
+        rack.mirror_all(
+            "pc",
+            "PC",
+            vec![shared("a", SessionState::Unread, 9)],
+            at(11),
+        );
+        assert!(rack.tiles().is_empty());
+
+        // A cleared ended tile doesn't come back, and an ended session gets no new tile.
+        assert_eq!(
+            rack.mirror("pc", "PC", shared("b", SessionState::Ended, 1), at(12)),
+            None
+        );
+        assert!(rack.tiles().is_empty());
+    }
+
+    #[test]
+    fn a_turn_read_on_its_own_computer_arrives_unread() {
+        let mut s = Session::new("a", Path::new(FOLDER), at(0));
+        let mut timer = Timer::Idle;
+        enter(&mut s, &mut timer, SessionState::Unread, at(5));
+        enter(&mut s, &mut timer, SessionState::Done, at(9));
+        let sent = remote::read(&remote::share(&s, None, None)).unwrap();
+        assert_eq!(sent.state, SessionState::Unread);
+        assert_eq!(sent.turned_at, crate::store::ms(at(5)));
+    }
+
+    #[test]
+    fn the_rack_shares_only_this_computer_s_sessions() {
+        let mut rack = Rack::new();
+        apply(&mut rack, "local", started(), 0);
+        rack.mirror("pc", "PC", shared("a", SessionState::Working, 1), at(1));
+        let ids: Vec<&str> = rack.local_sessions().map(|s| s.id.as_str()).collect();
+        assert_eq!(ids, ["local"]);
     }
 }

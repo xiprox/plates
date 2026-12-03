@@ -64,16 +64,30 @@ impl CardView {
         tile: TileId,
         from: Rect,
         folder: PathBuf,
+        remote_branch: Option<Option<String>>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let hwnd = native::hwnd_of(window);
         let grow = Grow::new(hwnd, from, cx);
-        let name = folder.file_name().map_or_else(
-            || folder.display().to_string(),
-            |n| n.to_string_lossy().into_owned(),
-        );
-        let place = match git::branch(&folder) {
+        // A remote session's folder is a path on the other computer, such as `C:\work\api` on
+        // the PC, which this computer's path rules may not split, so the name is what follows
+        // the last slash of either kind.
+        let path = folder.to_string_lossy();
+        let name = path
+            .trim_end_matches(['/', '\\'])
+            .rsplit(['/', '\\'])
+            .next()
+            .filter(|n| !n.is_empty())
+            .unwrap_or(&path)
+            .to_string();
+        // This computer can't read a remote session's folder, so its branch is the one the other
+        // computer read.
+        let branch = match remote_branch {
+            Some(branch) => branch,
+            None => git::branch(&folder),
+        };
+        let place = match branch {
             Some(branch) => format!("{name} · {branch}"),
             None => name,
         };

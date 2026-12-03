@@ -1,0 +1,37 @@
+[package]
+name = "plates-link"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+# `store::write_whole`, which saves `link.key` and `paired.json` as the rack's own files are saved.
+plates-core = { path = "../plates-core" }
+serde.workspace = true
+serde_json.workspace = true
+# Hands the link's events to the rack on the UI thread, as the plates crate's other channels do.
+async-channel = "2"
+# The link between two copies of Plates (record/decisions/005-share-sessions-between-computers.md).
+# It's pinned to the version the probe measured, so the record stays true of it, and Cargo.lock
+# holds noq, noq-proto, noq-udp, iroh-base, iroh-relay, and iroh-dns at 1.5.0, as the probe's
+# did. Only `tls-ring` is on, which kept Plates' macOS binary 2MB smaller than iroh's default
+# features (record/areas/link/log.md, 2026-12-02).
+iroh = { version = "=1.5.0", default-features = false, features = ["tls-ring"] }
+# Finds the other copies of Plates on the local network, for the Pair a computer page and for a
+# direct path to a paired computer.
+iroh-mdns-address-lookup = "0.6.1"
+# The `StreamExt` for iroh's path and mDNS streams. 0.3 is the version iroh 1.5.0 uses.
+n0-future = "0.3"
+# iroh runs on tokio, so the link runs its own runtime on a thread of its own.
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "io-util"] }
+# The pairing code's password-authenticated key exchange (record/areas/link/01-link.md).
+spake2 = "0.4"
+# The proof that both computers hold the key SPAKE2 gave them, which spake2 leaves to us. These
+# are the versions spake2 0.4 builds on, so all three share one build.
+hmac = "0.12"
+sha2 = "0.10"
+# The pairing code's 4 random digits. 0.10 is the version iroh 1.5.0 uses.
+rand = "0.10"
+
+[lints]
+workspace = true

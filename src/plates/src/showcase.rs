@@ -126,6 +126,25 @@ pub fn pulls() -> Vec<(&'static str, PullLink, Pull)> {
 
 /// Builds the made-up rack as it stands at `now`, and the tile whose hover card the showcase's
 /// picture shows.
+/// The showcase's made-up paired computers: the PC whose session its rack shows, and a laptop
+/// that's away.
+pub fn computers() -> Vec<plates_link::Peer> {
+    vec![
+        plates_link::Peer {
+            id: "5c".repeat(32),
+            name: "Living room PC".to_string(),
+            os: plates_link::Os::Windows,
+            shown: true,
+        },
+        plates_link::Peer {
+            id: "1a".repeat(32),
+            name: "Work laptop".to_string(),
+            os: plates_link::Os::Mac,
+            shown: true,
+        },
+    ]
+}
+
 pub fn rack(now: SystemTime) -> (Rack, TileId) {
     let mut rack = Rack::new();
     let ago = |minutes: u64| now - Duration::from_secs(minutes * 60);
@@ -152,6 +171,7 @@ pub fn rack(now: SystemTime) -> (Rack, TileId) {
                     .map(|(_, link, _)| link)
                     .collect(),
                 archived: false,
+                control_ids: Vec::new(),
             },
         );
         rack.place_under_parent(id);
@@ -351,6 +371,28 @@ pub fn rack(now: SystemTime) -> (Rack, TileId) {
         let id = rack.add_own(title, ago(90));
         rack.snooze(id, Timer::later(ago(20), 4), ago(20));
     }
+    // A session on the PC in the other room, whose Plates sends it over the link, waits on
+    // you, so the picture shows a tile from another computer (record/areas/link/01-link.md).
+    let shared = |id: &str, title: &str, summary: &str| {
+        plates_core::remote::read(&serde_json::json!({
+            "id": id,
+            "folder": "C:\\work\\analytics",
+            "title": title,
+            "state": "your-turn",
+            "state_since": plates_core::store::ms(ago(3)),
+            "summary": summary,
+            "control_ids": [format!("session_{id}")],
+            "branch": "main",
+        }))
+        .expect("the made-up session should read")
+    };
+    let pc = &computers()[0];
+    rack.mirror(
+        &pc.id,
+        &pc.name,
+        shared("export", "Dataset export", "Which format, CSV or Parquet?"),
+        ago(3),
+    );
     rack.tick(now);
     (rack, card)
 }
@@ -389,34 +431,34 @@ mod canvas {
 }
 
 /// Lays the rack on the canvas, then `list`, the rack with a task list open, and then the rack
-/// again with the card over it, `card.1` logical pixels right of the rack's window and `card.2`
-/// down, where Plates opened it. The pictures come at the screen's scale, which the canvas takes
-/// from the rack's width. The picture it returns has straight alpha, as a PNG stores it, unlike
-/// the ones it takes, so it's for saving rather than for laying over another canvas.
+/// again for each of `tops`, with that picture over it: the card, then the Paired computers page,
+/// each `.1` logical pixels right of the rack's window and `.2` down, where Plates opened it. The
+/// pictures come at the screen's scale, which the canvas takes from the rack's width. The picture
+/// it returns has straight alpha, as a PNG stores it, unlike the ones it takes, so it's for saving
+/// rather than for laying over another canvas.
 #[cfg(feature = "capture")]
-pub fn compose(
-    rack: &Picture,
-    list: Option<&Picture>,
-    card: Option<(&Picture, f32, f32)>,
-) -> Picture {
+pub fn compose(rack: &Picture, list: Option<&Picture>, tops: &[(&Picture, f32, f32)]) -> Picture {
     use canvas::*;
     let scale = rack.width as f32 / crate::rack_view::RACK_W;
     let gap = GAP * scale;
     // The racks sit side by side in the canvas's middle with their tops level, as a list opens
-    // downward, and the card reaches past the last rack's right edge.
+    // downward, and a card can reach past its rack's right edge.
     let mut columns = vec![(rack, rack.width as f32)];
     if let Some(list) = list {
         columns.push((list, list.width as f32));
     }
-    if let Some((card, dx, _)) = card {
-        let reach = dx * scale + card.width as f32;
+    for &(top, dx, _) in tops {
+        let reach = dx * scale + top.width as f32;
         columns.push((rack, (rack.width as f32).max(reach)));
     }
     let group = columns.iter().map(|&(_, w)| w).sum::<f32>() + gap * (columns.len() - 1) as f32;
     let tallest = columns
         .iter()
         .map(|&(picture, _)| picture.height as f32)
-        .chain(card.map(|(card, _, dy)| dy * scale + card.height as f32))
+        .chain(
+            tops.iter()
+                .map(|&(top, _, dy)| dy * scale + top.height as f32),
+        )
         .fold(0., f32::max);
     let margin = MARGIN * scale;
     let (mut w, mut h) = (group + 2. * margin, tallest + 2. * margin);
@@ -436,12 +478,16 @@ pub fn compose(
     let top = (height as f32 - tallest) / 2.;
     let mut x = (width as f32 - group) / 2.;
     let mut placed = Vec::new();
+    let mut lefts = Vec::new();
     for &(picture, column_w) in &columns {
         placed.push((picture, x, top));
+        lefts.push(x);
         x += column_w + gap;
     }
-    if let (Some((card, dx, dy)), Some(&(_, last, _))) = (card, placed.last()) {
-        placed.push((card, last + dx * scale, top + dy * scale));
+    // Each picture in `tops` sits on one of the last columns, in order.
+    let first = columns.len() - tops.len();
+    for (&(picture, dx, dy), &left) in tops.iter().zip(&lefts[first..]) {
+        placed.push((picture, left + dx * scale, top + dy * scale));
     }
     for &(picture, x, y) in &placed {
         shadow(&mut pixels, width, height, picture, x, y, scale);
@@ -501,7 +547,7 @@ mod tests {
         let rack = solid(608, 1074, [255, 0, 0]);
         let list = solid(608, 1540, [0, 255, 0]);
         let card = solid(720, 570, [0, 0, 255]);
-        let p = compose(&rack, Some(&list), Some((&card, 13., 105.)));
+        let p = compose(&rack, Some(&list), &[(&card, 13., 105.)]);
         let (w, h) = (p.width as usize, p.height as usize);
         assert!(
             (w as f32 / h as f32 - canvas::RATIO).abs() < 0.01,

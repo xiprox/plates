@@ -615,6 +615,20 @@ pub fn play_sound(wav: &'static [u8]) -> bool {
     played
 }
 
+/// This Mac's name, the Computer Name in Sharing settings, which `scutil --get ComputerName`
+/// prints, or "Mac" when it prints none. The link shows it on your other computers
+/// (record/areas/link/01-link.md).
+pub fn computer_name() -> String {
+    std::process::Command::new("scutil")
+        .args(["--get", "ComputerName"])
+        .output()
+        .ok()
+        .and_then(|o| String::from_utf8(o.stdout).ok())
+        .map(|s| s.trim().to_string())
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "Mac".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{NSPoint, NSRect, NSSize, snap};

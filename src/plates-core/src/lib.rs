@@ -10,6 +10,7 @@ pub mod install;
 pub mod pulls;
 pub mod rack;
 pub mod receiver;
+pub mod remote;
 pub mod session;
 pub mod store;
 pub mod tasks;

@@ -112,6 +112,12 @@ The wide phantom tile and the hotkey that open the app's page for a new session,
 Done when, on Windows and macOS, the wide phantom tile and the hotkey open the Claude desktop app's page for a new session, and the square phantom tile opens the name field.
 On both, "New session here" opens the page with the session's folder chosen, or with `<repo>` chosen for a session in `<repo>/.claude/worktrees/<name>`.
 
+## 17. Sessions from your other computers
+
+The link between copies of Plates on your computers, the tiles of each other's sessions, the Paired computers page, and pairing by a 4-digit code, as [01-link](../link/01-link.md) designs them.
+Done when, with Plates on the Mac and the PC paired by the code, each rack shows the other computer's sessions with its name after the title, and dims them within a minute of the other Plates quitting.
+Clicking one of the PC's tiles on the Mac opens that session in the Mac's Claude desktop app.
+
 ## Later
 
 The questions [01-window](../rack/01-window.md#left-open) leaves open.

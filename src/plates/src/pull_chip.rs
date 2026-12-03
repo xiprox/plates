@@ -12,7 +12,6 @@ use plates_core::{
 
 use crate::{
     rack_view::{RackView, SeenPull},
-    task_list::list_key,
     view::{BRIGHTEN, GREEN, MUTED, TEXT, TEXT2, mix, swell, white},
 };
 
@@ -65,8 +64,8 @@ impl RackView {
     /// one, its answer says whether it's open, rather than the app's file or the link.
     pub(crate) fn tile_pulls(&self, t: &Tile) -> Option<OnTile> {
         let s = t.session()?;
-        let linked = list_key(t)
-            .and_then(|key| self.task_lists.get(key))
+        let linked = self
+            .tasks_of(t)
             .map_or(&[][..], |list| list.pulls.as_slice());
         let mut all = pulls::combined(&s.pulls, linked);
         for link in &mut all {

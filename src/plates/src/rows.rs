@@ -142,7 +142,7 @@ impl Rows {
     }
 }
 
-fn progress(now: Instant, since: Instant, over: Duration) -> f32 {
+pub(crate) fn progress(now: Instant, since: Instant, over: Duration) -> f32 {
     (now.duration_since(since).as_secs_f32() / over.as_secs_f32()).clamp(0., 1.)
 }
 
@@ -152,7 +152,7 @@ pub(crate) fn ease_out(t: f32) -> f32 {
     1. - (1. - t).powi(3)
 }
 
-fn ease_in_out(t: f32) -> f32 {
+pub(crate) fn ease_in_out(t: f32) -> f32 {
     if t < 0.5 {
         4. * t * t * t
     } else {

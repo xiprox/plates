@@ -23,8 +23,10 @@ use plates_core::{
 
 use crate::{
     card::{CARD_DELAY, CardView},
+    computers::ComputersView,
     connect::{self, Change, Output, Plan},
     hold::Hold,
+    linked::Linked,
     menu::{MenuKind, MenuView, TakeOff},
     motion::{self, Ease, Rect, Side, Tween},
     native,
@@ -162,8 +164,15 @@ pub(crate) struct SeenPull {
     pub(crate) changed: Option<Instant>,
 }
 
+/// What the Undo row undoes: a tile taken off the rack, or a computer you unpaired, by its
+/// endpoint ID, which stays paired until the row goes.
+pub(crate) enum Undoes {
+    Tile(Box<Removed>),
+    Unpair(String),
+}
+
 pub(crate) struct Toast {
-    pub(crate) removed: Removed,
+    pub(crate) undoes: Undoes,
     /// What the Undo row says, such as "Dismissed “Plates”" for a session, or "Removed" and the
     /// title for your own tile, as the menu row that took it off says.
     pub(crate) title: String,
@@ -187,7 +196,7 @@ pub struct RackView {
     sessions_file: PathBuf,
     /// Whether a session tile changed since the last save of sessions.json, which the tick
     /// saves, so a burst of tool events writes the file once.
-    sessions_dirty: bool,
+    pub(crate) sessions_dirty: bool,
     /// The place last saved, which is `None` until the window has taken its saved place, so the
     /// window's first position isn't saved over it.
     saved_place: Option<Place>,
@@ -277,6 +286,26 @@ pub struct RackView {
     /// Where an update stands, which the grip's teal dot and the rack's menu show. An entity of
     /// its own, so an open menu can follow it without reading the rack.
     pub(crate) updates: Entity<Updates>,
+    /// The link to your other computers, or `None` in the showcase.
+    pub(crate) linked: Option<Linked>,
+    /// The task that hands the link's events to the rack.
+    pub(crate) link_task: Option<Task<()>>,
+    /// What the Paired computers page shows.
+    pub(crate) computers: crate::linked::Shared,
+    /// The Paired computers page, while it's open.
+    pub(crate) computers_window: Option<WindowHandle<ComputersView>>,
+    /// The request a pairing started on another computer, while it's open.
+    pub(crate) request: Option<plates_link::Request>,
+    /// The request tile at the rack's top, which grows in and shrinks out.
+    pub(crate) request_row: Option<crate::linked::RequestRow>,
+    /// The request tile's boxes.
+    pub(crate) code_input: Entity<InputState>,
+    /// Who had the keyboard before the boxes took it, while they hold it.
+    pub(crate) code_focus: Option<crate::linked::CodeFocus>,
+    /// The code the boxes last sent, so the same four digits go once.
+    pub(crate) code_sent: Option<String>,
+    /// Whether the boxes empty at the next frame.
+    pub(crate) code_clear: bool,
     _subs: Vec<Subscription>,
     _tasks: Vec<Task<()>>,
 }
@@ -300,6 +329,7 @@ impl RackView {
     ) -> Self {
         let hwnd = native::hwnd_of(window);
         let input = cx.new(|cx| InputState::new(window, cx).placeholder("Name it"));
+        let code_input = crate::linked::code_input(window, cx);
         let updates = cx.new(|cx| Updates::new(!showcase, cx));
         let subs = vec![
             cx.observe(&updates, |_, _, cx| cx.notify()),
@@ -310,9 +340,22 @@ impl RackView {
                     this.finish_field(Ended::Enter, window, cx);
                 }
             }),
+            cx.subscribe_in(
+                &code_input,
+                window,
+                |this, _, ev: &InputEvent, window, cx| {
+                    if let InputEvent::Change = ev {
+                        this.code_changed(window, cx);
+                    }
+                },
+            ),
             cx.observe_keystrokes(|this, ev, window, cx| {
                 if this.field.is_some() && ev.keystroke.key == "escape" {
                     this.finish_field(Ended::Escape, window, cx);
+                }
+                if this.code_focus.is_some() && ev.keystroke.key == "escape" {
+                    this.release_code(true);
+                    cx.notify();
                 }
             }),
             // Losing activation closes the field, as clicking into another app ends typing there.
@@ -340,6 +383,14 @@ impl RackView {
             },
             cx.observe_window_activation(window, |this, window, cx| {
                 let active = window.is_window_active();
+                if let Some(code) = this.code_focus.as_mut() {
+                    if active {
+                        code.been_active = true;
+                    } else if code.been_active {
+                        this.release_code(false);
+                        cx.notify();
+                    }
+                }
                 let Some(field) = this.field.as_mut() else {
                     return;
                 };
@@ -575,6 +626,16 @@ impl RackView {
             pull_watcher,
             watched: Vec::new(),
             updates,
+            linked: None,
+            link_task: None,
+            computers: crate::linked::Shared::new(cx),
+            computers_window: None,
+            request: None,
+            request_row: None,
+            code_input,
+            code_focus: None,
+            code_sent: None,
+            code_clear: false,
             _subs: subs,
             _tasks: vec![
                 take_over,
@@ -591,6 +652,13 @@ impl RackView {
         };
         view.rack.tick(SystemTime::now());
         view.nudged_for = view.latest_need();
+        let data_dir = view
+            .data_file
+            .parent()
+            .map(PathBuf::from)
+            .unwrap_or_default();
+        let settings_file = view.settings_file.clone();
+        view.start_link(&data_dir, &settings_file, cx);
         if !showcase {
             native::watch_typing();
         }
@@ -654,6 +722,7 @@ impl RackView {
         }
         let changed = self.rack.tick(now);
         self.watch_pulls();
+        self.publish();
         // A session whose tile went for good leaves its task list behind in the tasks folder,
         // so the list goes with the tile (record/areas/tasks/01-task-list.md, "Saving").
         let gone = self.rack.take_gone();
@@ -720,7 +789,7 @@ impl RackView {
     // When a tile starts needing you while the rack is docked, the strip nudges out of its edge
     // once, as record/areas/rack/01-window.md asks. The nudge and the tile's brighten are pings,
     // which `give_held` gives, from when the first tile started needing you since the last nudge.
-    fn after_change(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn after_change(&mut self, cx: &mut Context<Self>) {
         self.sessions_dirty = true;
         let nudged_for = self.nudged_for;
         if let Some(first) = self.need_times().filter(|at| Some(*at) > nudged_for).min() {
@@ -901,6 +970,10 @@ impl RackView {
         // Esc does; the field stops its own presses reaching here (user, 2026-11-16).
         if self.field.is_some() {
             self.finish_field(Ended::ClickedAway, window, cx);
+        }
+        // The boxes stop their own presses reaching here, as the field does.
+        if self.code_focus.is_some() {
+            self.release_code(false);
         }
         self.forced = None;
         self.last_press_focus = native::foreground_window();
@@ -1141,8 +1214,12 @@ impl RackView {
     pub(crate) fn shown_height(&self) -> f32 {
         let now = Instant::now();
         let undo = self.rows.undo(now).map_or(0., |(_, f)| f);
+        let request = self.request_row.as_ref().map_or(0., |row| {
+            (crate::view::REQUEST_H + (crate::view::ROW_H - crate::view::TILE_H)) * row.factor(now)
+        });
         rack_height_for(self.rows.tile_rows(self.rack.tiles(), now), undo)
             + self.sections_height(now)
+            + request
     }
 
     /// Notes the rows that changed since the last frame, so they grow in or shrink out.
@@ -1347,12 +1424,17 @@ impl RackView {
             return;
         };
         // A session the Claude desktop app keeps opens there by the app's own ID, and a session
-        // it doesn't, such as one in a terminal, has nowhere to open.
-        if let Some(link) = tile
-            .session()
-            .and_then(|s| s.app_id.as_deref())
-            .and_then(desktop::session_link)
-        {
+        // it doesn't, such as one in a terminal, has nowhere to open. A session on another
+        // computer opens by the first of its Remote Control IDs, the one that opened a Mac
+        // session on the PC (record/areas/hooks/log.md, 2026-12-03).
+        let link = tile.session().and_then(|s| match &s.remote {
+            Some(_) => s
+                .control_ids
+                .first()
+                .and_then(|id| desktop::remote_link(id)),
+            None => s.app_id.as_deref().and_then(desktop::session_link),
+        });
+        if let Some(link) = link {
             Self::open_link(link, cx);
         }
         if self.rack.tile(id).is_some_and(|t| t.timer.is_time_up()) {
@@ -1518,6 +1600,7 @@ impl RackView {
         let Some(t) = self.rack.tile(id) else {
             return;
         };
+        let here = t.session().is_some_and(|s| s.remote.is_none());
         let (read, take_off) = match t.session() {
             None => (None, TakeOff::Remove),
             Some(s) => {
@@ -1534,7 +1617,7 @@ impl RackView {
                 (read, take_off)
             }
         };
-        self.open_menu(MenuKind::Tile(id, read, take_off), at, cx);
+        self.open_menu(MenuKind::Tile(id, read, take_off, here), at, cx);
     }
 
     /// Marks a session's turn read or unread, from the tile's menu.
@@ -1617,12 +1700,12 @@ impl RackView {
             || self.tween.is_some()
             || native::left_button_down()
             || native::right_button_down();
-        let Some(folder) = self
-            .rack
-            .tile(id)
-            .and_then(|t| t.session())
-            .map(|s| s.folder.clone())
-        else {
+        let Some((folder, remote_branch)) = self.rack.tile(id).and_then(|t| t.session()).map(|s| {
+            (
+                s.folder.clone(),
+                s.remote.as_ref().map(|r| r.branch.clone()),
+            )
+        }) else {
             return;
         };
         let Some(spot) = self.spots.borrow().get(&id).cloned().filter(|_| !busy) else {
@@ -1642,7 +1725,7 @@ impl RackView {
             self.show_pull_pop(id, on_chip, cx);
             return;
         }
-        self.show_card(id, folder, &spot, cx);
+        self.show_card(id, folder, remote_branch, &spot, cx);
     }
 
     /// Gives the showcase's pull requests what GitHub would say about them, since the showcase
@@ -1691,7 +1774,7 @@ impl RackView {
             .map(|s| s.folder.clone());
         let spot = self.spots.borrow().get(&id).cloned();
         if let (Some(folder), Some(spot)) = (folder, spot) {
-            self.show_card(id, folder, &spot, cx);
+            self.show_card(id, folder, None, &spot, cx);
         }
     }
 
@@ -1712,7 +1795,14 @@ impl RackView {
         )
     }
 
-    fn show_card(&mut self, id: TileId, folder: PathBuf, spot: &Spot, cx: &mut Context<Self>) {
+    fn show_card(
+        &mut self,
+        id: TileId,
+        folder: PathBuf,
+        remote_branch: Option<Option<String>>,
+        spot: &Spot,
+        cx: &mut Context<Self>,
+    ) {
         let s = self.scale;
         let from = self.on_screen(&spot.tile);
         let rack = cx.entity().downgrade();
@@ -1726,7 +1816,9 @@ impl RackView {
         // gpui-pre 0.3.12, src/app.rs, App::open_window)
         cx.defer(move |cx| {
             let opened = cx.open_window(options, |window, cx| {
-                cx.new(|cx| CardView::new(rack.clone(), id, from, folder, window, cx))
+                cx.new(|cx| {
+                    CardView::new(rack.clone(), id, from, folder, remote_branch, window, cx)
+                })
             });
             rack.update(cx, |this, _| match opened {
                 Ok(window) => {
@@ -1816,8 +1908,8 @@ impl RackView {
     // Closing a window can run while the rack draws, as when the rack docks, so it waits for
     // GPUI to finish the frame.
     // Closes the tile's card, and the pull request chip's pop-out, which closes itself once the
-    // rack no longer wants it.
-    fn close_card(&mut self, cx: &mut Context<Self>) {
+    // rack has let it go.
+    pub(crate) fn close_card(&mut self, cx: &mut Context<Self>) {
         self.rest = None;
         self.pull_pop = None;
         if let Some(window) = self.card.take().and_then(|c| c.window) {
@@ -1994,7 +2086,7 @@ impl RackView {
         self.open_menu(kind, at, cx);
     }
 
-    fn close_menu(&mut self, cx: &mut Context<Self>) {
+    pub(crate) fn close_menu(&mut self, cx: &mut Context<Self>) {
         if let Some(menu) = self.menu.take() {
             menu.window
                 .update(cx, |_, window, _| window.remove_window())
@@ -2068,7 +2160,7 @@ impl RackView {
             self.drop_toast();
             self.toast = Some(Toast {
                 title: format!("{verb} \u{201c}{title}\u{201d}"),
-                removed,
+                undoes: Undoes::Tile(Box::new(removed)),
                 until: Instant::now() + TOAST_FOR,
             });
         } else {
@@ -2084,15 +2176,34 @@ impl RackView {
     /// of the ended sessions it took off don't outlive it.
     pub(crate) fn quit(&mut self, cx: &mut Context<Self>) {
         self.drop_toast();
+        // The links close before Plates goes, so the other computers dim its tiles at once
+        // rather than after the link's 35s timeout (record/areas/link/log.md, 2026-12-03), and
+        // an unpair the Undo row just sent reaches them.
+        if let Some(linked) = &self.linked {
+            linked.link.shutdown();
+        }
         cx.quit();
     }
 
     // Ends the Undo, keeping the removal, and with it the task lists of the ended sessions it
     // took off, which nothing can bring back now.
     fn drop_toast(&mut self) {
-        if let Some(toast) = self.toast.take() {
-            self.forget_lists(toast.removed.ended_lists());
+        match self.toast.take().map(|t| t.undoes) {
+            Some(Undoes::Tile(removed)) => self.forget_lists(removed.ended_lists()),
+            Some(Undoes::Unpair(peer)) => self.unpair_now(&peer),
+            None => {}
         }
+    }
+
+    /// Leaves an Undo row for a computer you unpaired, which unpairs it once the row goes.
+    pub(crate) fn unpair_later(&mut self, peer: String, name: String, cx: &mut Context<Self>) {
+        self.drop_toast();
+        self.toast = Some(Toast {
+            title: format!("Unpaired \u{201c}{name}\u{201d}"),
+            undoes: Undoes::Unpair(peer),
+            until: Instant::now() + TOAST_FOR,
+        });
+        self.after_change(cx);
     }
 
     // Deletes the task lists of sessions whose tiles went for good. The showcase's made-up
@@ -2110,12 +2221,20 @@ impl RackView {
     }
 
     pub(crate) fn undo_remove(&mut self, cx: &mut Context<Self>) {
-        if let Some(toast) = self.toast.take() {
-            // A tile swiped away comes back in place, not at the end of its slide.
-            self.swipe = None;
-            self.rack.restore(toast.removed);
-            self.save();
-            self.after_change(cx);
+        match self.toast.take().map(|t| t.undoes) {
+            Some(Undoes::Tile(removed)) => {
+                // A tile swiped away comes back in place, not at the end of its slide.
+                self.swipe = None;
+                self.rack.restore(*removed);
+                self.save();
+                self.after_change(cx);
+            }
+            Some(Undoes::Unpair(peer)) => {
+                self.swipe = None;
+                self.undo_unpair(&peer, cx);
+                self.after_change(cx);
+            }
+            None => {}
         }
     }
 
@@ -2132,6 +2251,8 @@ impl RackView {
         if self.suppress_click || self.field.is_some() {
             return;
         }
+        // Only one of the field and the request tile's boxes holds the keyboard at a time.
+        self.release_code(false);
         let text = match target {
             FieldFor::New => String::new(),
             FieldFor::Rename(id) => self.rack.tile(id).map(|t| t.title()).unwrap_or_default(),
@@ -2160,6 +2281,12 @@ impl RackView {
         })
         .detach();
         cx.notify();
+    }
+
+    /// Closes the field without adding the tile, leaving the keyboard with the rack, as the
+    /// request tile's boxes take it next.
+    pub(crate) fn end_field(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.finish_field(Ended::Deactivated, window, cx);
     }
 
     fn finish_field(&mut self, ended: Ended, _: &mut Window, cx: &mut Context<Self>) {

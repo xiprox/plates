@@ -6,6 +6,8 @@ publish.workspace = true
 
 [dependencies]
 plates-core = { path = "../plates-core" }
+# The link to your other computers (record/areas/link/01-link.md).
+plates-link = { path = "../plates-link" }
 serde_json.workspace = true
 dirs.workspace = true
 async-channel = "2"

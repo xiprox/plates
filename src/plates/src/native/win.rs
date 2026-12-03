@@ -842,6 +842,29 @@ pub fn play_sound(wav: &'static [u8]) -> bool {
     played
 }
 
+/// This PC's name, its host name as you typed it, which `GetComputerNameExW` gives in its own
+/// capitals where `COMPUTERNAME` gives all capitals, or "PC" when Windows gives neither. The link
+/// shows it on your other computers (record/areas/link/01-link.md).
+pub fn computer_name() -> String {
+    use windows::Win32::System::SystemInformation::{
+        ComputerNamePhysicalDnsHostname, GetComputerNameExW,
+    };
+    let mut buf = [0u16; 256];
+    let mut len = buf.len() as u32;
+    unsafe {
+        GetComputerNameExW(
+            ComputerNamePhysicalDnsHostname,
+            Some(windows::core::PWSTR(buf.as_mut_ptr())),
+            &mut len,
+        )
+    }
+    .ok()
+    .map(|()| String::from_utf16_lossy(&buf[..(len as usize).min(buf.len())]))
+    .or_else(|| std::env::var("COMPUTERNAME").ok())
+    .filter(|n| !n.is_empty())
+    .unwrap_or_else(|| "PC".to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::types;

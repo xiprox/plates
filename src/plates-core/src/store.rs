@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     rack::{OwnPlace, Rack},
-    session::{BackgroundTask, Session, SessionState, WrapUp},
+    session::{BackgroundTask, Remote, Session, SessionState, WrapUp},
+    tasks::TaskList,
     timer::Timer,
 };
 
@@ -167,6 +168,24 @@ struct SavedSession {
     /// archive.
     #[serde(default)]
     dismissed_at: Option<u64>,
+    /// A file without it, such as one an older Plates wrote, has none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    control_ids: Vec<String>,
+    /// Where a remote session runs, and what its tile shows that the session's next message
+    /// brings again. A file without it, such as one an older Plates wrote, holds only this
+    /// computer's sessions.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    remote: Option<SavedRemote>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct SavedRemote {
+    computer: String,
+    name: String,
+    id: String,
+    line: Option<String>,
+    branch: Option<String>,
+    tasks: Option<TaskList>,
 }
 
 /// A time in milliseconds since 1970, as Plates' files hold it.
@@ -175,8 +194,12 @@ pub fn ms(t: SystemTime) -> u64 {
         .map_or(0, |d| d.as_millis() as u64)
 }
 
-fn time(ms: u64) -> SystemTime {
-    UNIX_EPOCH + Duration::from_millis(ms)
+/// The time `ms` milliseconds after 1970, or 1970 itself for one past what the OS's clock can
+/// hold, as another computer's message could send, since adding past it panics.
+pub(crate) fn time(ms: u64) -> SystemTime {
+    UNIX_EPOCH
+        .checked_add(Duration::from_millis(ms))
+        .unwrap_or(UNIX_EPOCH)
 }
 
 /// Writes the rack's session tiles, shown and dismissed, to `path`, as `save` writes your own.
@@ -207,6 +230,15 @@ pub fn save_sessions(rack: &Rack, path: &Path) -> io::Result<()> {
                 timer: tile.timer,
                 dismissed,
                 dismissed_at: s.dismissed_at.map(ms),
+                control_ids: s.control_ids.clone(),
+                remote: s.remote.as_ref().map(|r| SavedRemote {
+                    computer: r.computer.clone(),
+                    name: r.name.clone(),
+                    id: r.id.clone(),
+                    line: s.line.clone(),
+                    branch: r.branch.clone(),
+                    tasks: r.tasks.clone(),
+                }),
             })
         })
         .collect();
@@ -252,6 +284,21 @@ pub fn load_sessions(rack: &mut Rack, path: &Path, now: SystemTime) -> io::Resul
         session.read = s.read;
         session.ended_at = s.ended_at.map(time);
         session.dismissed_at = s.dismissed_at.filter(|_| s.dismissed).map(time);
+        session.control_ids = s.control_ids;
+        // A remote session's tile shows unreachable from the start, until the link to its
+        // computer opens and that computer sends the session again.
+        if let Some(r) = s.remote {
+            session.line = r.line;
+            session.remote = Some(Remote {
+                computer: r.computer,
+                name: r.name,
+                id: r.id,
+                branch: r.branch,
+                tasks: r.tasks,
+                unreachable_since: Some(now),
+                sent: None,
+            });
+        }
         session.refresh_line(now);
         rack.restore_session(session, s.timer, s.dismissed, now);
     }
@@ -402,5 +449,38 @@ mod tests {
         let tile = &back.tiles()[0];
         assert_eq!(tile.timer, Timer::TimeUp { since: at(300_000) });
         assert!(tile.need.is_some());
+    }
+
+    #[test]
+    fn a_remote_session_comes_back_unreachable() {
+        let dir = folder("remote-session");
+        let path = dir.join("sessions.json");
+        let mut rack = Rack::new();
+        let shared = crate::remote::read(&crate::remote::share(
+            &{
+                let mut s = Session::new("a", Path::new("C:\\work"), UNIX_EPOCH);
+                s.app_title = Some("Dataset export".into());
+                s.control_ids = vec!["session_01abc".into()];
+                s.line = Some("Reading schema.sql".into());
+                s
+            },
+            Some("main".into()),
+            None,
+        ))
+        .unwrap();
+        rack.mirror("pc", "PC", shared, UNIX_EPOCH);
+        save_sessions(&rack, &path).unwrap();
+
+        let mut loaded = Rack::new();
+        let now = UNIX_EPOCH + Duration::from_secs(60);
+        load_sessions(&mut loaded, &path, now).unwrap();
+        let s = loaded.tiles()[0].session().unwrap();
+        let r = s.remote.as_ref().unwrap();
+        assert_eq!((r.computer.as_str(), r.id.as_str()), ("pc", "a"));
+        assert_eq!(r.branch.as_deref(), Some("main"));
+        assert_eq!(r.unreachable_since, Some(now));
+        assert_eq!(s.line.as_deref(), Some("Reading schema.sql"));
+        assert_eq!(s.control_ids, ["session_01abc"]);
+        assert_eq!(loaded.local_sessions().count(), 0);
     }
 }

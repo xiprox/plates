@@ -5,9 +5,7 @@ use std::time::{Duration, Instant, SystemTime};
 
 use gpui_kit::component::input::Input;
 use gpui_kit::*;
-use plates_core::{
-    Need, SessionState, Tile, Timer, install::Connection, rack::ENDED_CLEARS_AFTER,
-};
+use plates_core::{Need, SessionState, Tile, Timer, install::Connection, rack::ENDED_CLEARS_AFTER};
 
 use crate::{
     markup::{self, Mark},
@@ -112,7 +110,19 @@ fn bell_angle(turned: Option<Instant>) -> f32 {
 const NEST: f32 = 26.;
 
 /// A tile's height, which the phantom tiles and the field for a new tile share.
-const TILE_H: f32 = 60.;
+pub(crate) const TILE_H: f32 = 60.;
+
+/// The request tile's height: its title, the line that says what to type, the four boxes, and
+/// Decline, with the room between them.
+pub(crate) const REQUEST_H: f32 = 148.;
+
+/// The blue of a pairing's boxes, and the blue-gray of the text and buttons inside them, on the
+/// request tile and on the Paired computers page alike (user, 2026-12-03).
+pub(crate) const PAIR_BG: u32 = 0x1D2633;
+pub(crate) const PAIR_TEXT: u32 = 0x8FA6C4;
+pub(crate) const PAIR_BUTTON: u32 = 0x2A374B;
+pub(crate) const PAIR_BUTTON_HOVER: u32 = 0x33435B;
+pub(crate) const PAIR_BUTTON_TEXT: u32 = 0xD6E2F2;
 
 /// A tile's row once grown: the tile and the 6px gap below it.
 pub(crate) const ROW_H: f32 = TILE_H + 6.;
@@ -610,6 +620,16 @@ impl RackView {
                 .map(|s| (s, WORKING_TEXT)),
             _ => None,
         };
+        // A remote session's tile says since when its computer can't be reached, in place of
+        // what it last said, since that may be stale (record/areas/link/01-link.md).
+        let unreachable = t
+            .session()
+            .and_then(|s| s.remote.as_ref())
+            .and_then(|r| r.unreachable_since);
+        let summary = match unreachable {
+            Some(since) => Some((crate::computers::unreachable_since(since), MUTED)),
+            None => summary,
+        };
         let ended = state(t) == Some(SessionState::Ended);
         let title = div()
             .text_size(px(13.5))
@@ -620,6 +640,25 @@ impl RackView {
             title.truncate()
         } else {
             title.line_clamp(2).line_height(relative(1.25))
+        };
+        // A remote session's title line ends with its computer's name in the muted color, and
+        // the title truncates before the name does.
+        let computer = t.session().and_then(|s| s.remote.as_ref()).map(|r| {
+            div()
+                .flex_none()
+                .text_size(px(11.))
+                .text_color(rgb(MUTED))
+                .child(r.name.clone())
+        });
+        let title = match computer {
+            Some(name) => div()
+                .flex()
+                .items_center()
+                .gap(px(7.))
+                .min_w_0()
+                .child(title.min_w_0())
+                .child(name),
+            None => title,
         };
         // A pull request's chip sits at the end of the title: beside its one line, or level with
         // the first of its two.
@@ -752,11 +791,13 @@ impl RackView {
         // A swipe slides the tile with the fingers, fading it as it goes, and the row it sits in
         // cuts it off at the row's edges.
         let shift = self.swipe_offset(Swiped::Tile(id), !live, Instant::now());
+        // An unreachable computer's tiles draw at 45% (user, 2026-12-02).
+        let dim = if unreachable.is_some() { 0.45 } else { 1. };
         div()
             .id(("tile", id.0))
             .relative()
             .left(px(shift))
-            .opacity(1. - 0.7 * (shift.abs() / crate::swipe::OUT).min(1.))
+            .opacity(dim * (1. - 0.7 * (shift.abs() / crate::swipe::OUT).min(1.)))
             .h(px(TILE_H + below))
             .flex()
             .flex_col()
@@ -1070,6 +1111,125 @@ impl RackView {
             .into_any_element()
     }
 
+    // The request tile a pairing started on another computer puts at the rack's top: who asks,
+    // what to type, four boxes for the code, and Decline (record/areas/link/01-link.md).
+    // The boxes draw what an input holds, and the input itself sits under them unseen, so the
+    // keys you type go to it once a click on the boxes gives it the keyboard.
+    fn request_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let row = self.request_row.as_ref()?;
+        let factor = row.factor(Instant::now());
+        let r = &row.request;
+        let who = match r.os {
+            plates_link::Os::Mac => "the Mac",
+            plates_link::Os::Windows => "the PC",
+        };
+        let (line, color) = if r.wrong {
+            let unit = if r.tries_left == 1 { "try" } else { "tries" };
+            (
+                format!("Not {who}'s code. {} {unit} left.", r.tries_left),
+                APPROVAL_TEXT,
+            )
+        } else {
+            (format!("Type the code {who} shows"), PAIR_TEXT)
+        };
+        let typed: Vec<char> = self.code_input.read(cx).value().chars().collect();
+        let typing = self.code_focus.is_some();
+        let boxes = (0..4).map(|i| {
+            let next = typing && i == typed.len();
+            div()
+                .w(px(34.))
+                .h(px(40.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(7.))
+                .bg(rgb(0x16202C))
+                .border_1()
+                .border_color(rgb(if next { BLUE } else { 0x33445C }))
+                .font_family(MONO)
+                .text_size(px(20.))
+                .text_color(rgb(TEXT))
+                .children(typed.get(i).map(|c| c.to_string()))
+        });
+        let code = div()
+            .id("code")
+            .relative()
+            .mt(px(10.))
+            .flex()
+            .gap(px(8.))
+            .children(boxes)
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size(px(1.))
+                    .opacity(0.)
+                    .overflow_hidden()
+                    .child(Input::new(&self.code_input).appearance(false)),
+            )
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.start_code(window, cx)));
+        let decline = div()
+            .id("decline")
+            .h(px(22.))
+            .px(px(8.))
+            .flex()
+            .items_center()
+            .rounded(px(6.))
+            .bg(rgb(PAIR_BUTTON))
+            .hover(|s| s.bg(rgb(PAIR_BUTTON_HOVER)))
+            .text_size(px(11.5))
+            .text_color(rgb(PAIR_BUTTON_TEXT))
+            .child("Decline")
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.decline_request(cx)));
+        let tile = div()
+            .h(px(REQUEST_H))
+            .px(px(12.))
+            .pt(px(10.))
+            .flex()
+            .flex_col()
+            .rounded(px(10.))
+            .bg(rgb(PAIR_BG))
+            .child(
+                div()
+                    .h(px(18.))
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .child(
+                        svg()
+                            .flex_none()
+                            .path("plates/link.svg")
+                            .size(px(16.))
+                            .text_color(rgb(BLUE)),
+                    )
+                    .child(
+                        div()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(13.))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(TEXT))
+                            .child(format!("{} wants to pair", r.name)),
+                    ),
+            )
+            .child(
+                div()
+                    .mt(px(10.))
+                    .h(px(14.))
+                    .text_size(px(11.))
+                    .text_color(rgb(color))
+                    .child(line),
+            )
+            .child(code)
+            .child(div().mt(px(12.)).flex().child(decline));
+        let full = REQUEST_H + (ROW_H - TILE_H);
+        let row = div().pb(px(ROW_H - TILE_H)).child(tile).into_any_element();
+        Some(grown(row, full, factor))
+    }
+
     // The Undo row, which shows for 5s after you remove your own tile, and grows in and shrinks
     // out as a tile does.
     fn undo_row(&self, now: Instant, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -1190,6 +1350,7 @@ impl RackView {
             })
             .collect();
         let undo = self.undo_row(at, cx);
+        let request = self.request_row(cx);
         let last = self.last_row(cx);
         // While any tile is snoozed, a violet moon with their count sits at the band's right,
         // above the tiles' timer slots, with an orange dot while a snoozed session needs you,
@@ -1436,6 +1597,7 @@ impl RackView {
                 div()
                     .flex()
                     .flex_col()
+                    .children(request)
                     .children(tiles)
                     .children(undo)
                     .child(last),
@@ -1582,10 +1744,23 @@ impl Render for RackView {
         // keeps its task section's height.
         self.track_rows();
         self.track_sections();
+        self.clear_code(window, cx);
+        if self
+            .request_row
+            .as_ref()
+            .is_some_and(|row| row.gone(Instant::now()))
+        {
+            self.request_row = None;
+        }
         self.step(cx);
         self.place(cx);
         self.remember_place();
-        if self.animating() || self.tiles_animating() || self.rows.animating(Instant::now()) {
+        let now = Instant::now();
+        let request_moves = self
+            .request_row
+            .as_ref()
+            .is_some_and(|row| row.animating(now));
+        if self.animating() || self.tiles_animating() || self.rows.animating(now) || request_moves {
             window.request_animation_frame();
         }
         let content = match self.docked {

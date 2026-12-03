@@ -94,6 +94,8 @@ To pair the Mac with Living room PC:
 - After a third wrong code, both computers end the pairing: the request tile shrinks out, and the Mac's card turns back into a row with Pair.
 - Cancel on the Mac, or Decline on the PC, ends the pairing on both.
 - A pairing you haven't finished 5 minutes after it started ends on both computers.
+- A code that doesn't pass the proof of the key on the Mac's side counts as a wrong one, and one that doesn't pass on the PC's side ends the pairing, since only a computer that never ran the exchange with the code can fail there.
+- The page says why a pairing ended, such as "The other computer declined.", except one you canceled.
 - A computer shows one request at a time, and turns away a request from a computer you declined in the last 10 minutes.
 
 ### Why a typed code
@@ -118,7 +120,8 @@ To pair the Mac with Living room PC:
 ### Computer names
 
 - Each copy sends its computer's name, the name the OS gives it, over `plates/pair/1` to a copy that asks, and in its `hello` to each paired computer.
-  Which call gives that name on each OS is unverified until we build it.
+  On macOS, that's the Computer Name in Sharing settings, which `scutil --get ComputerName` prints, and on Windows, the host name `GetComputerNameExW` gives for `ComputerNamePhysicalDnsHostname`, which keeps the capitals you typed.
+  Whether each reads as the name you know is unverified until a paired computer's page shows it.
 - Plates sets no user data on its endpoint (`Builder::user_data_for_address_lookup`), because iroh publishes an endpoint's user data to n0's DNS server as well as over mDNS (read in iroh 1.5.0, `src/address_lookup/pkarr.rs`, `PkarrPublisher::update_endpoint_data`, and in iroh-dns 1.5.0, `src/endpoint_info.rs`, `EndpointData::apply_filter`, which keeps the user data when it filters out the addresses).
 
 ## The link
@@ -132,6 +135,7 @@ To pair the Mac with Living room PC:
   - `plates/link/1` carries sessions between paired computers.
 - The endpoint's `after_handshake` hook reads the protocol from `Connection::alpn`, and closes, with code 403, a `plates/link/1` connection from an endpoint that isn't paired, before either side sends anything, as the probe's hook did (read in iroh 1.5.0, `src/endpoint/hooks.rs`, `EndpointHooks::after_handshake`, and `src/endpoint/connection.rs`, `Connection::alpn`; [link log](log.md#2026-12-02-iroh-links-two-endpoints-on-one-mac-directly-in-3ms-or-through-n0s-relay-in-73ms-and-turns-away-a-key-that-isnt-paired)).
 - Each copy dials each paired computer when it starts, and again 1s after the link to it closes, waiting twice as long after each failed dial, up to 60s.
+  Right after a pairing, the computer that asked dials at once, and the computer you typed the code on waits 5s, since a dial that arrives before the other computer has saved the pairing is turned away with 403, which reads as an unpair.
   If two connections between the same two computers are open, both keep the one dialed by the computer whose endpoint ID comes first, compared byte by byte.
 - On `plates/link/1`, each side opens a unidirectional stream (`Connection::open_uni`, iroh 1.5.0) and sends JSON messages on it, one per line:
 
@@ -161,3 +165,4 @@ To pair the Mac with Living room PC:
 ## Left open
 
 - We haven't run a link between two computers, so a path through a network address translator (NAT), and whether Windows Defender Firewall's prompt or macOS's Local Network permission prompt appears for Plates, are unverified until the probe runs between the PC and the Mac.
+- Plates.app's Info.plist has no `NSLocalNetworkUsageDescription`, since the release's `vpk pack` writes the plist, so what macOS's Local Network prompt says for Plates, and whether it appears, is unverified until Plates runs from its release on the Mac.

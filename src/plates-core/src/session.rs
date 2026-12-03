@@ -501,6 +501,9 @@ pub struct Session {
     pub state: SessionState,
     /// When the session last changed state, for the hover text, such as "waiting 12m".
     pub state_since: SystemTime,
+    /// When the session last changed state other than by your reading a turn, which the link
+    /// sends, so a read on one computer doesn't count as a new turn on another.
+    pub turned_at: SystemTime,
     pub summary: Option<String>,
     /// Claude's last message in the turn, whole, for the hover card.
     pub message: Option<String>,
@@ -566,6 +569,34 @@ pub struct Session {
     /// The pull requests the Claude desktop app links to the session, which Plates reads again
     /// from the app's file after it starts rather than saving them.
     pub pulls: Vec<PullLink>,
+    /// The session's Remote Control IDs, the app's `bridgeSessionIds`, which another computer's
+    /// Claude desktop app opens the session by (record/areas/link/01-link.md).
+    pub control_ids: Vec<String>,
+    /// Where the session runs when it runs on another computer, whose Plates sends its tile over
+    /// the link, or `None` for a session on this computer.
+    pub remote: Option<Remote>,
+}
+
+/// What a remote session's tile knows of the computer it runs on and of what that computer read
+/// for it, since this computer can read none of the session's files.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Remote {
+    /// The other computer's endpoint ID, which the link names it by.
+    pub computer: String,
+    /// The other computer's name, which the tile's title line ends with.
+    pub name: String,
+    /// The session's own ID on the other computer.
+    pub id: String,
+    /// The branch the other computer read for the session's folder.
+    pub branch: Option<String>,
+    /// The session's task list, as the other computer has it.
+    pub tasks: Option<crate::tasks::TaskList>,
+    /// When the link to the other computer closed, while it's down.
+    pub unreachable_since: Option<SystemTime>,
+    /// The state the other computer last sent, and when the session turned to it, in
+    /// milliseconds since 1970 on that computer's clock. A message that changes neither is
+    /// news about the same state, which leaves what you did to the tile here alone.
+    pub sent: Option<(SessionState, u64)>,
 }
 
 /// One of the turn's tools in words, such as "Reading plan.md", and whether it failed.
@@ -588,6 +619,7 @@ impl Session {
             first_prompt: None,
             state: SessionState::New,
             state_since: now,
+            turned_at: now,
             summary: None,
             message: None,
             wrap_up: None,
@@ -615,11 +647,18 @@ impl Session {
             dismissed_at: None,
             seen_at: None,
             pulls: Vec::new(),
+            control_ids: Vec::new(),
+            remote: None,
         }
     }
 
     /// Recomputes `line` for `now`, and returns whether it changed.
+    /// A remote session's line comes from the other computer, which holds the times it's
+    /// computed from, so this leaves it as it came.
     pub fn refresh_line(&mut self, now: SystemTime) -> bool {
+        if self.remote.is_some() {
+            return false;
+        }
         let within =
             |at: SystemTime, hold: Duration| now.duration_since(at).is_ok_and(|d| d < hold);
         let line = match (&self.status, &self.activity) {
