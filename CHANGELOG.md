@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/xiprox/plates/compare/v0.11.0...v0.12.0) (2026-12-03)
+
+
+### Features
+
+* menus fade into place, the grip menu says where Claude Code's connection stands, and pairing reads clearer ([78dd6de](https://github.com/xiprox/plates/commit/78dd6de2f2ae03c27ff76f88cd8d72faf216dbe2))
+
 ## [0.11.0](https://github.com/xiprox/plates/compare/v0.10.0...v0.11.0) (2026-12-03)
 
 
