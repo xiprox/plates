@@ -294,6 +294,8 @@ pub struct RackView {
     pub(crate) computers: crate::linked::Shared,
     /// The Paired computers page, while it's open.
     pub(crate) computers_window: Option<WindowHandle<ComputersView>>,
+    /// The computer whose list of sessions the open menu shows.
+    pub(crate) listing: Option<String>,
     /// The request a pairing started on another computer, while it's open.
     pub(crate) request: Option<plates_link::Request>,
     /// The request tile at the rack's top, which grows in and shrinks out.
@@ -630,6 +632,7 @@ impl RackView {
             link_task: None,
             computers: crate::linked::Shared::new(cx),
             computers_window: None,
+            listing: None,
             request: None,
             request_row: None,
             code_input,
@@ -1217,9 +1220,11 @@ impl RackView {
         let request = self.request_row.as_ref().map_or(0., |row| {
             (crate::view::REQUEST_H + (crate::view::ROW_H - crate::view::TILE_H)) * row.factor(now)
         });
+        let computers = self.computers_on_rack().len() as f32 * crate::view::ROW_H;
         rack_height_for(self.rows.tile_rows(self.rack.tiles(), now), undo)
             + self.sections_height(now)
             + request
+            + computers
     }
 
     /// Notes the rows that changed since the last frame, so they grow in or shrink out.
@@ -1611,6 +1616,7 @@ impl RackView {
                     _ => None,
                 };
                 let take_off = match s.state {
+                    _ if s.remote.is_some() => TakeOff::Unpin,
                     SessionState::Ended => TakeOff::Clear,
                     _ => TakeOff::Dismiss,
                 };
@@ -1982,7 +1988,17 @@ impl RackView {
             inactive_frame_interval: None,
             ..Default::default()
         };
+        let mut pinned = Vec::new();
         let listed = match kind {
+            MenuKind::Computer { .. } => {
+                let sessions = self.listed_sessions();
+                pinned = sessions
+                    .iter()
+                    .filter(|(_, p)| *p)
+                    .map(|(t, _)| t.id)
+                    .collect();
+                sessions.into_iter().map(|(t, _)| (t, None)).collect()
+            }
             MenuKind::Snoozed { .. } => self.rack.snoozed().map(|t| (t.clone(), None)).collect(),
             MenuKind::Archived { .. } => self
                 .rack
@@ -1994,7 +2010,7 @@ impl RackView {
         };
         let updates = self.updates.clone();
         match cx.open_window(options, |window, cx| {
-            cx.new(|cx| MenuView::new(rack, kind, bounds, listed, updates, window, cx))
+            cx.new(|cx| MenuView::new(rack, kind, bounds, (listed, pinned), updates, window, cx))
         }) {
             Ok(window) => self.menu = Some(Menu { window, kind }),
             Err(e) => eprintln!("Couldn't open a menu: {e}"),
@@ -2154,9 +2170,14 @@ impl RackView {
         // sub-session that went with it can come back.
         let own = removed.tile.is_own();
         let back = |t: &Tile| t.session().is_none_or(|s| s.state != SessionState::Ended);
-        if back(&removed.tile) || removed.family.iter().any(back) {
+        let remote = removed.tile.session().is_some_and(|s| s.remote.is_some());
+        if remote || back(&removed.tile) || removed.family.iter().any(back) {
             let title = removed.tile.title();
-            let verb = if own { "Removed" } else { "Dismissed" };
+            let verb = match (own, remote) {
+                (true, _) => "Removed",
+                (false, true) => "Unpinned",
+                (false, false) => "Dismissed",
+            };
             self.drop_toast();
             self.toast = Some(Toast {
                 title: format!("{verb} \u{201c}{title}\u{201d}"),

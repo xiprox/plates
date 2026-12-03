@@ -5,7 +5,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use gpui_kit::*;
 use plates_core::{
-    Tile, TileId,
+    SessionState, Tile, TileId,
     install::Connection,
     timer::{MENU_HOURS, MENU_MINUTES, SNOOZE_HOURS},
 };
@@ -15,7 +15,10 @@ use crate::{
     native,
     rack_view::RackView,
     updates::{State, Updates},
-    view::{BORDER, MUTED, TEAL, TEXT, TILE, YOUR_TURN_TEXT, marker, white},
+    view::{
+        APPROVAL_TEXT, BLUE, BORDER, MUTED, TEAL, TEXT, TEXT2, TILE, WORKING_TEXT, YOUR_TURN_TEXT,
+        marker, white,
+    },
 };
 
 pub const MENU_W: f32 = 156.;
@@ -26,6 +29,9 @@ const LIST_W: f32 = 260.;
 /// The rack's own menu is wider still, for "Connect to Claude Code" and "Update needed" side by
 /// side, which take 245px with the gap between them, and it still fits inside the 304px rack.
 pub(crate) const RACK_MENU_W: f32 = 284.;
+
+/// The width of a computer's list of sessions, which shows each one's summary line.
+const COMPUTER_W: f32 = 300.;
 
 /// How many rows the archive's list shows before it scrolls.
 const ARCHIVE_ROWS: usize = 8;
@@ -56,6 +62,8 @@ pub enum MenuKind {
     /// The tiles you removed, from the archive's box in the grip band, with how many there were
     /// as it opened.
     Archived { count: usize },
+    /// A paired computer's sessions, from its tile, with how many there were as it opened.
+    Computer { count: usize },
 }
 
 /// What the tile menu's last row does to the tile: dismisses a session until it needs you again,
@@ -65,6 +73,8 @@ pub enum TakeOff {
     Dismiss,
     Clear,
     Remove,
+    /// Takes a pinned session of another computer off the rack, back to its computer's tile.
+    Unpin,
 }
 
 impl TakeOff {
@@ -94,6 +104,9 @@ impl MenuKind {
             // The same with a 27px heading, which holds the Clear all button, and rows up to
             // `ARCHIVE_ROWS`, past which they scroll.
             MenuKind::Archived { count } => 41. + 32. * count.min(ARCHIVE_ROWS) as f32,
+            // A 6px pad top and bottom, a 27px heading, a 44px row per session up to
+            // `ARCHIVE_ROWS`, past which they scroll, and a 1px border.
+            MenuKind::Computer { count } => 41. + 44. * count.min(ARCHIVE_ROWS) as f32,
         }
     }
 
@@ -101,6 +114,7 @@ impl MenuKind {
         match self {
             MenuKind::Rack { .. } => RACK_MENU_W,
             MenuKind::Snoozed { .. } | MenuKind::Archived { .. } => LIST_W,
+            MenuKind::Computer { .. } => COMPUTER_W,
             _ => MENU_W,
         }
     }
@@ -134,6 +148,8 @@ pub struct MenuView {
     /// frame while the rack still handles the click, as `listed` explains, and redraw when it
     /// changes.
     updates: Entity<Updates>,
+    /// The listed sessions of a computer that are pinned to the rack, for their pins.
+    pinned: Vec<TileId>,
 }
 
 impl MenuView {
@@ -141,7 +157,7 @@ impl MenuView {
         rack: WeakEntity<RackView>,
         kind: MenuKind,
         bounds: Rect,
-        listed: Vec<(Tile, Option<SystemTime>)>,
+        (listed, pinned): (Vec<(Tile, Option<SystemTime>)>, Vec<TileId>),
         updates: Entity<Updates>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -166,6 +182,7 @@ impl MenuView {
             opened: Instant::now(),
             listed,
             updates,
+            pinned,
         }
     }
 
@@ -592,6 +609,7 @@ impl MenuView {
             TakeOff::Dismiss => "Dismiss",
             TakeOff::Clear => "Clear",
             TakeOff::Remove => "Remove",
+            TakeOff::Unpin => "Unpin",
         };
         items.push(
             Self::row("take-off", label)
@@ -604,6 +622,125 @@ impl MenuView {
                 .into_any_element(),
         );
         items
+    }
+
+    // A paired computer's sessions, the ones that need you first: a click on one opens it, which
+    // pins it to the rack, and its pin puts it on the rack or takes it off with the list left
+    // open (user, 2026-12-03).
+    fn computer_items(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let name = self
+            .listed
+            .first()
+            .and_then(|(t, _)| t.session())
+            .and_then(|s| s.remote.as_ref())
+            .map(|r| r.name.clone())
+            .unwrap_or_default();
+        let unit = if self.listed.len() == 1 {
+            "session"
+        } else {
+            "sessions"
+        };
+        let heading = div()
+            .h(px(27.))
+            .px(px(10.))
+            .pb(px(4.))
+            .flex()
+            .items_end()
+            .justify_between()
+            .text_size(px(11.))
+            .text_color(rgb(MUTED))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
+            .child(format!("{} {unit}", self.listed.len()));
+        let rows = self.listed.iter().map(|(t, _)| {
+            let id = t.id;
+            let pinned = self.pinned.contains(&id);
+            let (line, color) = list_line(t);
+            let pin = div()
+                .id(("pin", id.0))
+                .flex_none()
+                .size(px(26.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(px(5.))
+                .hover(|s| s.bg(white(0.08)))
+                .child(
+                    svg()
+                        .path(if pinned {
+                            "plates/pin-on.svg"
+                        } else {
+                            "plates/pin.svg"
+                        })
+                        .size(px(15.))
+                        .text_color(rgb(if pinned { BLUE } else { MUTED })),
+                )
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    cx.stop_propagation();
+                    let on = this
+                        .rack
+                        .update(cx, |rack, cx| rack.toggle_pin(id, cx))
+                        .unwrap_or(false);
+                    this.pinned.retain(|p| *p != id);
+                    if on {
+                        this.pinned.push(id);
+                    }
+                    cx.notify();
+                }));
+            div()
+                .id(("listed", id.0))
+                .flex_none()
+                .h(px(44.))
+                .pl(px(10.))
+                .pr(px(4.))
+                .flex()
+                .items_center()
+                .gap(px(9.))
+                .rounded(px(6.))
+                .hover(|s| s.bg(rgb(BORDER)))
+                .child(marker(t, false))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .gap(px(1.))
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(12.5))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(TEXT))
+                                .child(t.title()),
+                        )
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(11.5))
+                                .text_color(rgb(color))
+                                .child(line),
+                        ),
+                )
+                .child(pin)
+                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                    this.rack
+                        .update(cx, |rack, cx| rack.open_listed(id, cx))
+                        .ok();
+                    this.close(window, cx);
+                }))
+        });
+        vec![
+            heading.into_any_element(),
+            div()
+                .id("computer-rows")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .flex()
+                .flex_col()
+                .children(rows)
+                .into_any_element(),
+        ]
     }
 
     // Forgets an archived tile and takes its row out of the list, which shrinks from the bottom,
@@ -654,6 +791,7 @@ impl Render for MenuView {
             }
             MenuKind::Snoozed { .. } => self.snoozed_items(cx),
             MenuKind::Archived { .. } => self.archived_items(cx),
+            MenuKind::Computer { .. } => self.computer_items(cx),
         };
         // On macOS, a menu that faded in stayed see-through, the tiles under it showing through
         // its panel, which fits a window that stops drawing partway through the fade, as one
@@ -677,6 +815,25 @@ impl Render for MenuView {
             .border_1()
             .border_color(rgb(0x34363C))
             .children(items)
+    }
+}
+
+// The line a listed session shows under its title, in its tile's colors.
+fn list_line(t: &Tile) -> (String, u32) {
+    let Some(s) = t.session() else {
+        return (String::new(), MUTED);
+    };
+    let summary = s.summary.clone().unwrap_or_default();
+    match s.state {
+        SessionState::NeedsApproval => (summary, APPROVAL_TEXT),
+        SessionState::YourTurn if s.read => (summary, TEXT2),
+        SessionState::YourTurn => (summary, YOUR_TURN_TEXT),
+        SessionState::Unread => (summary, TEXT),
+        SessionState::Done => (summary, TEXT2),
+        SessionState::Working => (s.line.clone().unwrap_or_default(), WORKING_TEXT),
+        SessionState::Waiting => (summary, TEXT2),
+        SessionState::New => ("New session".to_string(), WORKING_TEXT),
+        SessionState::Ended => ("Ended".to_string(), MUTED),
     }
 }
 

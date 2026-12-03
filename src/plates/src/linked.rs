@@ -133,15 +133,16 @@ impl RackView {
         self.computers.update_in_place(|c| c.counts = counts);
     }
 
-    // How many of each computer's sessions the rack shows.
+    // How many sessions each computer sent, pinned or not.
     fn remote_counts(&self) -> HashMap<String, usize> {
-        let mut counts = HashMap::new();
-        for t in self.rack.tiles() {
-            if let Some(r) = t.session().and_then(|s| s.remote.as_ref()) {
-                *counts.entry(r.computer.clone()).or_insert(0) += 1;
-            }
-        }
-        counts
+        self.rack
+            .remote_computers()
+            .into_iter()
+            .map(|c| {
+                let n = self.rack.sessions_of(&c).len();
+                (c, n)
+            })
+            .collect()
     }
 
     fn link_event(&mut self, event: Event, cx: &mut Context<Self>) {
@@ -258,6 +259,93 @@ impl RackView {
             }
             c.counts = counts;
         });
+    }
+
+    /// The computers whose own tile the rack shows, with their names: each one you paired and
+    /// show the sessions of, while it has any.
+    pub(crate) fn computers_on_rack(&self) -> Vec<(String, String)> {
+        let mut on: Vec<(String, String)> = self
+            .rack
+            .remote_computers()
+            .into_iter()
+            .filter_map(|id| {
+                let name = self
+                    .rack
+                    .sessions_of(&id)
+                    .first()
+                    .and_then(|(t, _)| t.session())
+                    .and_then(|s| s.remote.as_ref())
+                    .map(|r| r.name.clone())?;
+                Some((id, name))
+            })
+            .collect();
+        on.sort_by(|a, b| a.1.cmp(&b.1));
+        on
+    }
+
+    /// Opens the list of a computer's sessions from its tile, at the pointer, as a tile's menu
+    /// opens.
+    pub(crate) fn open_computer_list(
+        &mut self,
+        computer: &str,
+        at: Point<Pixels>,
+        cx: &mut Context<Self>,
+    ) {
+        if self.suppress_click {
+            return;
+        }
+        self.listing = Some(computer.to_string());
+        let count = self.rack.sessions_of(computer).len();
+        self.open_menu(crate::menu::MenuKind::Computer { count }, at, cx);
+    }
+
+    /// The sessions the list shows, the ones that need you first, with whether each is pinned.
+    pub(crate) fn listed_sessions(&self) -> Vec<(plates_core::Tile, bool)> {
+        let Some(computer) = &self.listing else {
+            return Vec::new();
+        };
+        let mut all: Vec<(plates_core::Tile, bool)> = self
+            .rack
+            .sessions_of(computer)
+            .into_iter()
+            .map(|(t, pinned)| (t.clone(), pinned))
+            .collect();
+        let rank = |t: &plates_core::Tile| match t.session().map(|s| s.state) {
+            Some(plates_core::SessionState::NeedsApproval) => 0,
+            Some(plates_core::SessionState::YourTurn) => 1,
+            Some(plates_core::SessionState::Unread) => 2,
+            Some(plates_core::SessionState::Working) => 3,
+            Some(plates_core::SessionState::Waiting) => 4,
+            Some(plates_core::SessionState::New) => 5,
+            Some(plates_core::SessionState::Done) => 6,
+            Some(plates_core::SessionState::Ended) | None => 7,
+        };
+        all.sort_by_key(|(t, _)| rank(t));
+        all
+    }
+
+    /// Pins a session from its computer's list, or takes a pinned one off the rack, and returns
+    /// whether it's pinned now.
+    pub(crate) fn toggle_pin(&mut self, id: plates_core::TileId, cx: &mut Context<Self>) -> bool {
+        let now = SystemTime::now();
+        let pinned = if self.rack.pin(id, now) {
+            true
+        } else {
+            self.rack.remove(id, now);
+            false
+        };
+        self.after_change(cx);
+        pinned
+    }
+
+    /// Opens a session from its computer's list, which pins it, since opening one is working on
+    /// it (user, 2026-12-03).
+    pub(crate) fn open_listed(&mut self, id: plates_core::TileId, cx: &mut Context<Self>) {
+        self.menu = None;
+        if self.rack.pin(id, SystemTime::now()) {
+            self.after_change(cx);
+        }
+        self.open_tile(id, cx);
     }
 
     fn peer_name(&self, peer: &str) -> String {

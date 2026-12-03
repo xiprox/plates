@@ -245,6 +245,10 @@ pub struct Rack {
     /// away for good.
     archive: Vec<Archived>,
     next_id: u64,
+    /// The sessions of your other computers that you haven't pinned, which the rack shows only
+    /// through each computer's own tile, and which come onto the rack when you pin one
+    /// (record/areas/link/01-link.md).
+    off: Vec<Tile>,
     /// The list keys of sessions whose tiles went for good since the app last took them, so the
     /// app deletes their task lists.
     gone: Vec<String>,
@@ -265,6 +269,8 @@ fn holds(tile: &Tile, session_id: &str) -> bool {
 enum Place {
     Shown(usize),
     Hidden(usize),
+    /// A remote session you haven't pinned.
+    Off(usize),
 }
 
 impl Rack {
@@ -321,6 +327,7 @@ impl Rack {
         let tile = match place {
             Place::Shown(i) => &mut self.tiles[i],
             Place::Hidden(i) => &mut self.hidden[i],
+            Place::Off(i) => &mut self.off[i],
         };
         let Body::Session(s) = &mut tile.body else {
             unreachable!("the tile found by its session id holds that session");
@@ -647,7 +654,7 @@ impl Rack {
                 self.gone
                     .extend(tile.session().map(|s| s.list_key().to_string()));
             }
-            Place::Hidden(_) => {}
+            Place::Hidden(_) | Place::Off(_) => {}
         }
         id
     }
@@ -738,7 +745,9 @@ impl Rack {
                 .map(|s| s.list_key().to_string()),
         );
         self.tiles.retain(stays);
-        let mut changed = self.tiles.len() != before;
+        let off_before = self.off.len();
+        self.off.retain(stays);
+        let mut changed = self.tiles.len() != before || self.off.len() != off_before;
         // A snoozed tile, or a dismissed session with a reminder for tomorrow, comes back when
         // its time runs out, time-up, as one that needs you does.
         let mut i = 0;
@@ -850,9 +859,11 @@ impl Rack {
     fn place_of(&self, session_id: &str) -> Option<Place> {
         let shown = self.tiles.iter().position(|t| holds(t, session_id));
         let hidden = || self.hidden.iter().position(|t| holds(t, session_id));
+        let off = || self.off.iter().position(|t| holds(t, session_id));
         shown
             .map(Place::Shown)
             .or_else(|| hidden().map(Place::Hidden))
+            .or_else(|| off().map(Place::Off))
     }
 
     /// Has a session's tile follow the Claude desktop app's session from the Claude Code session
@@ -897,6 +908,7 @@ impl Rack {
         let newer = match newer {
             Place::Shown(j) => self.tiles.remove(j),
             Place::Hidden(j) => self.hidden.remove(j),
+            Place::Off(j) => self.off.remove(j),
         };
         let Some(old) = self.place_of(from) else {
             return false;
@@ -904,6 +916,7 @@ impl Rack {
         let (tile, shown) = match old {
             Place::Shown(i) => (&mut self.tiles[i], true),
             Place::Hidden(i) => (&mut self.hidden[i], false),
+            Place::Off(i) => (&mut self.off[i], false),
         };
         let (Body::Session(mut s), Body::Session(was)) = (newer.body, &tile.body) else {
             unreachable!("both tiles were found by their session IDs");
@@ -1158,20 +1171,22 @@ impl Rack {
                     unreachable_since: None,
                     sent: None,
                 });
-                let index = self.session_slot(session.app_parent.as_deref());
+                // A session from another computer waits off the rack, in its computer's tile,
+                // until you pin it (user, 2026-12-03).
                 let tile = Tile {
                     id: self.new_id(),
                     body: Body::Session(session),
                     timer: Timer::Idle,
                     need: None,
                 };
-                self.tiles.insert(index, tile);
-                Place::Shown(index)
+                self.off.push(tile);
+                Place::Off(self.off.len() - 1)
             }
         };
         let tile = match place {
             Place::Shown(i) => &mut self.tiles[i],
             Place::Hidden(i) => &mut self.hidden[i],
+            Place::Off(i) => &mut self.off[i],
         };
         let Body::Session(s) = &mut tile.body else {
             unreachable!("the tile found by its session id holds that session");
@@ -1243,6 +1258,13 @@ impl Rack {
             });
         match place {
             Place::Shown(_) => tile.refresh_need(now),
+            // An unpinned session's need shows on its computer's tile, which brightens for it.
+            // It keeps no timer, which would otherwise run out unseen and ring the moment you
+            // pinned it.
+            Place::Off(_) => {
+                tile.timer = Timer::Idle;
+                tile.refresh_need(now);
+            }
             Place::Hidden(i) if (new_turn || needs_you) && !snoozed(&self.hidden[i]) => {
                 let mut tile = self.hidden.remove(i);
                 returned(&mut tile);
@@ -1257,6 +1279,56 @@ impl Rack {
             Place::Hidden(_) => {}
         }
         Some(id)
+    }
+
+    /// Puts an unpinned session of another computer on the rack, where a new session's tile goes,
+    /// and returns whether it was off the rack.
+    pub fn pin(&mut self, id: TileId, now: SystemTime) -> bool {
+        let Some(i) = self.off.iter().position(|t| t.id == id) else {
+            return false;
+        };
+        let mut tile = self.off.remove(i);
+        tile.refresh_need(now);
+        let parent = tile.session().and_then(|s| s.app_parent.clone());
+        let index = self.session_slot(parent.as_deref());
+        self.tiles.insert(index, tile);
+        // A sub-session pinned before its parent goes where a new session's tile goes, so
+        // pinning the parent gathers it back under the parent.
+        self.gather_families();
+        true
+    }
+
+    /// The sessions of `computer` you haven't pinned, in the order they arrived.
+    pub fn unpinned(&self, computer: &str) -> impl Iterator<Item = &Tile> {
+        self.off.iter().filter(move |t| runs_on(t, computer))
+    }
+
+    /// Every session of `computer`, pinned or not, with whether it's pinned, for its list.
+    pub fn sessions_of(&self, computer: &str) -> Vec<(&Tile, bool)> {
+        self.tiles
+            .iter()
+            .chain(&self.hidden)
+            .filter(|t| runs_on(t, computer))
+            .map(|t| (t, true))
+            .chain(self.unpinned(computer).map(|t| (t, false)))
+            .collect()
+    }
+
+    /// Every remote session you haven't pinned, for saving.
+    pub fn all_unpinned(&self) -> impl Iterator<Item = &Tile> {
+        self.off.iter()
+    }
+
+    /// Puts back a remote session you hadn't pinned, saved before Plates last closed.
+    pub fn restore_unpinned(&mut self, session: Session, now: SystemTime) {
+        let mut tile = Tile {
+            id: self.new_id(),
+            body: Body::Session(session),
+            timer: Timer::Idle,
+            need: None,
+        };
+        tile.refresh_need(now);
+        self.off.push(tile);
     }
 
     /// Takes in every session `computer` sent at once, as it sends them when the link opens, and
@@ -1279,26 +1351,29 @@ impl Rack {
         };
         self.tiles.retain(|t| !gone(t));
         self.hidden.retain(|t| !gone(t));
+        self.off.retain(|t| !gone(t));
     }
 
     /// Takes off the tile of a session `computer` sent `gone` for, shown or dismissed, and
     /// returns whether it had one.
     pub fn forget_remote(&mut self, computer: &str, id: &str) -> bool {
         let key = remote::tile_id(computer, id);
-        let before = self.tiles.len() + self.hidden.len();
+        let before = self.tiles.len() + self.hidden.len() + self.off.len();
         self.tiles.retain(|t| !holds(t, &key));
         self.hidden.retain(|t| !holds(t, &key));
-        self.tiles.len() + self.hidden.len() != before
+        self.off.retain(|t| !holds(t, &key));
+        self.tiles.len() + self.hidden.len() + self.off.len() != before
     }
 
     /// Takes off every tile of `computer`'s sessions, as turning off its switch or unpairing it
     /// does, and returns whether there were any.
     pub fn drop_computer(&mut self, computer: &str) -> bool {
-        let before = self.tiles.len() + self.hidden.len();
+        let before = self.tiles.len() + self.hidden.len() + self.off.len();
         self.tiles.retain(|t| !runs_on(t, computer));
         self.hidden.retain(|t| !runs_on(t, computer));
+        self.off.retain(|t| !runs_on(t, computer));
         self.archive.retain(|a| !runs_on(&a.tile, computer));
-        self.tiles.len() + self.hidden.len() != before
+        self.tiles.len() + self.hidden.len() + self.off.len() != before
     }
 
     /// The computers the rack holds remote tiles of, shown or dismissed.
@@ -1307,6 +1382,7 @@ impl Rack {
             .tiles
             .iter()
             .chain(&self.hidden)
+            .chain(&self.off)
             .filter_map(|t| t.session()?.remote.as_ref())
             .map(|r| r.computer.clone())
             .collect();
@@ -1319,7 +1395,12 @@ impl Rack {
     /// whether any changed.
     pub fn set_unreachable(&mut self, computer: &str, since: Option<SystemTime>) -> bool {
         let mut changed = false;
-        for tile in self.tiles.iter_mut().chain(self.hidden.iter_mut()) {
+        let all = self
+            .tiles
+            .iter_mut()
+            .chain(self.hidden.iter_mut())
+            .chain(self.off.iter_mut());
+        for tile in all {
             if let Body::Session(s) = &mut tile.body
                 && let Some(r) = &mut s.remote
                 && r.computer == computer
@@ -1443,6 +1524,13 @@ impl Rack {
     // dismissed, and your own tile in the archive.
     fn put_away(&mut self, tile: &mut Tile, now: SystemTime) {
         match &mut tile.body {
+            // Taking a remote session off the rack unpins it, back to its computer's tile, until
+            // you pin it again (user, 2026-12-03).
+            Body::Session(s) if s.remote.is_some() => {
+                tile.timer.stop();
+                tile.refresh_need(now);
+                self.off.push(tile.clone());
+            }
             Body::Session(s) if s.state != SessionState::Ended => {
                 if s.state == SessionState::Unread {
                     s.state = SessionState::Done;
@@ -1506,6 +1594,10 @@ impl Rack {
     // Takes a removed tile back for an Undo. A dismissed session comes back as it stands now,
     // since its events kept it up to date, and not at all if it came back or ended meanwhile.
     fn take_back(&mut self, removed: Tile) -> Option<Tile> {
+        if removed.session().is_some_and(|s| s.remote.is_some()) {
+            let i = self.off.iter().position(|t| t.id == removed.id)?;
+            return Some(self.off.remove(i));
+        }
         let mut tile = match removed.session() {
             Some(s) if s.state != SessionState::Ended => {
                 let i = self.hidden.iter().position(|t| t.id == removed.id)?;
@@ -3696,8 +3788,15 @@ mod tests {
         }
     }
 
+    // A remote session's tile, pinned to the rack.
+    fn pinned(rack: &mut Rack, computer: &str, shared: Shared, s: u64) -> TileId {
+        let id = rack.mirror(computer, "PC", shared, at(s)).unwrap();
+        rack.pin(id, at(s));
+        id
+    }
+
     #[test]
-    fn a_remote_session_gets_a_tile_whose_timer_runs_here() {
+    fn a_remote_session_waits_off_the_rack_until_you_pin_it() {
         let mut rack = Rack::new();
         apply(&mut rack, "local", started(), 0);
         let id = rack
@@ -3708,6 +3807,18 @@ mod tests {
                 at(2),
             )
             .unwrap();
+        assert_eq!(
+            rack.tiles().len(),
+            1,
+            "only the local session is on the rack"
+        );
+        assert_eq!(rack.unpinned("pc").count(), 1);
+        assert!(
+            !rack.knows("a"),
+            "a local event for the same ID can't reach the remote tile"
+        );
+
+        assert!(rack.pin(id, at(3)));
         assert_eq!(rack.tiles().len(), 2);
         let s = session(&rack, id);
         assert_eq!(s.id, "pc/a");
@@ -3715,10 +3826,6 @@ mod tests {
         assert_eq!(s.line.as_deref(), Some("Reading schema.sql"));
         assert_eq!(s.app_id.as_deref(), Some("pc/local_a"));
         assert_eq!(s.remote.as_ref().unwrap().name, "Living room PC");
-        assert!(
-            !rack.knows("a"),
-            "a local event for the same ID can't reach the remote tile"
-        );
 
         rack.mirror(
             "pc",
@@ -3738,31 +3845,73 @@ mod tests {
     }
 
     #[test]
-    fn a_dismissed_remote_session_comes_back_when_it_needs_you() {
+    fn taking_a_pinned_session_off_unpins_it_and_its_needs_leave_it_off() {
         let mut rack = Rack::new();
-        let id = rack
-            .mirror("pc", "PC", shared("a", SessionState::Working, 1), at(1))
-            .unwrap();
-        rack.remove(id, at(2)).unwrap();
+        let id = pinned(&mut rack, "pc", shared("a", SessionState::Working, 1), 1);
+        let removed = rack.remove(id, at(2)).unwrap();
         assert!(rack.tiles().is_empty());
-        rack.mirror("pc", "PC", shared("a", SessionState::Working, 3), at(3));
         assert!(
-            rack.tiles().is_empty(),
-            "the same state leaves it dismissed"
+            rack.archived().is_empty(),
+            "an unpinned session isn't in the dismissed list"
         );
+        assert_eq!(rack.unpinned("pc").count(), 1);
+        // Needing you shows on its computer's tile and leaves it off the rack.
         rack.mirror(
             "pc",
             "PC",
             shared("a", SessionState::NeedsApproval, 4),
             at(4),
         );
+        assert!(rack.tiles().is_empty());
+        let off = rack.unpinned("pc").next().unwrap();
+        assert_eq!(off.need.map(|(n, _)| n), Some(Need::Approval));
+        // Undo pins it again.
+        rack.restore(removed);
         assert_eq!(rack.tiles().len(), 1);
+        assert_eq!(rack.unpinned("pc").count(), 0);
+    }
+
+    #[test]
+    fn pinning_a_parent_gathers_the_sub_session_pinned_before_it() {
+        let mut rack = Rack::new();
+        let mut child = shared("child", SessionState::Working, 1);
+        child.parent = Some("local_parent".into());
+        let child = rack.mirror("pc", "PC", child, at(1)).unwrap();
+        let parent = rack
+            .mirror(
+                "pc",
+                "PC",
+                shared("parent", SessionState::Working, 1),
+                at(1),
+            )
+            .unwrap();
+        apply(&mut rack, "local", started(), 2);
+        rack.pin(child, at(3));
+        rack.pin(parent, at(4));
+        let order: Vec<TileId> = rack.tiles().iter().map(|t| t.id).collect();
+        let (p, c) = (
+            order.iter().position(|id| *id == parent).unwrap(),
+            order.iter().position(|id| *id == child).unwrap(),
+        );
+        assert_eq!(c, p + 1, "the sub-session sits right under its parent");
+    }
+
+    #[test]
+    fn an_unpinned_session_keeps_no_timer_to_ring_when_you_pin_it() {
+        let mut rack = Rack::new();
+        let id = rack
+            .mirror("pc", "PC", shared("a", SessionState::YourTurn, 1), at(1))
+            .unwrap();
+        rack.tick(at(3600));
+        rack.pin(id, at(3600));
+        assert_eq!(rack.tile(id).unwrap().timer, Timer::Idle);
+        assert!(!rack.ran_out_between(at(0), at(3601)));
     }
 
     #[test]
     fn a_computer_s_tiles_dim_go_and_come_back_as_its_link_does() {
         let mut rack = Rack::new();
-        rack.mirror("pc", "PC", shared("a", SessionState::Working, 1), at(1));
+        pinned(&mut rack, "pc", shared("a", SessionState::Working, 1), 1);
         rack.mirror("pc", "PC", shared("b", SessionState::Done, 1), at(1));
         rack.mirror(
             "laptop",
@@ -3770,42 +3919,38 @@ mod tests {
             shared("a", SessionState::Done, 1),
             at(1),
         );
-        assert_eq!(rack.tiles().len(), 3);
+        assert_eq!(rack.sessions_of("pc").len(), 2);
 
         assert!(rack.set_unreachable("pc", Some(at(10))));
-        let down = |rack: &Rack| {
-            rack.tiles()
-                .iter()
-                .filter(|t| {
-                    t.session()
-                        .unwrap()
-                        .remote
-                        .as_ref()
-                        .unwrap()
-                        .unreachable_since
-                        .is_some()
-                })
-                .count()
-        };
-        assert_eq!(down(&rack), 2);
+        let down = rack
+            .sessions_of("pc")
+            .iter()
+            .filter(|(t, _)| {
+                t.session()
+                    .and_then(|s| s.remote.as_ref())
+                    .is_some_and(|r| r.unreachable_since.is_some())
+            })
+            .count();
+        assert_eq!(down, 2);
         assert!(!rack.set_unreachable("pc", Some(at(11))), "already down");
 
         // The link opens again with only one of the two sessions.
         rack.mirror_all("pc", "PC", vec![shared("b", SessionState::Done, 1)], at(20));
-        assert_eq!(rack.tiles().len(), 2);
-        assert_eq!(down(&rack), 0);
+        assert!(
+            rack.tiles().is_empty(),
+            "the pinned session it dropped went"
+        );
+        assert_eq!(rack.sessions_of("pc").len(), 1);
 
         assert!(rack.forget_remote("pc", "b"));
         assert!(rack.drop_computer("laptop"));
-        assert!(rack.tiles().is_empty());
+        assert!(rack.remote_computers().is_empty());
     }
 
     #[test]
     fn what_you_do_to_a_remote_tile_holds_when_the_other_computer_sends_it_again() {
         let mut rack = Rack::new();
-        let id = rack
-            .mirror("pc", "PC", shared("a", SessionState::Unread, 5), at(5))
-            .unwrap();
+        let id = pinned(&mut rack, "pc", shared("a", SessionState::Unread, 5), 5);
         assert!(rack.mark_read(id, at(6)));
         // News about the same turn, such as a new task list, leaves the read here.
         rack.mirror("pc", "PC", shared("a", SessionState::Unread, 5), at(7));
@@ -3820,7 +3965,7 @@ mod tests {
         rack.mirror("pc", "PC", shared("a", SessionState::Unread, 9), at(9));
         assert_eq!(session(&rack, id).state, SessionState::Unread);
 
-        // A dismissed tile stays dismissed through a resend of the same turn.
+        // An unpinned tile stays off through a resend.
         rack.remove(id, at(10)).unwrap();
         rack.mirror_all(
             "pc",
@@ -3830,12 +3975,12 @@ mod tests {
         );
         assert!(rack.tiles().is_empty());
 
-        // A cleared ended tile doesn't come back, and an ended session gets no new tile.
+        // An ended session the rack has no tile for gets none.
         assert_eq!(
             rack.mirror("pc", "PC", shared("b", SessionState::Ended, 1), at(12)),
             None
         );
-        assert!(rack.tiles().is_empty());
+        assert_eq!(rack.sessions_of("pc").len(), 1);
     }
 
     #[test]

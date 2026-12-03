@@ -126,6 +126,27 @@ fn icon(name: &str) -> Option<String> {
                 r#"<g {STROKE} stroke-width="1.7"><rect x="3.5" y="4.5" width="17" height="11.5" rx="1.5"/><path d="M12 16v3.5M8 19.5h8"/></g>"#
             ),
         ),
+        // The screen a remote session's tile has around its marker's dot.
+        "screen-ring.svg" => svg(
+            "0 0 16 15",
+            format!(
+                r#"<g {STROKE} stroke-width="1.4"><rect x="1.7" y="1.7" width="12.6" height="8.6" rx="1.6"/><path d="M8 11v2.5M5 14h6"/></g>"#
+            ),
+        ),
+        // A pushpin, outlined for a session that waits off the rack and filled for one pinned
+        // to it, in a computer's list of sessions.
+        "pin.svg" => svg(
+            "0 0 24 24",
+            format!(
+                r#"<g {STROKE} stroke-width="1.7"><path d="M9 4h6l-1 5 3 3H7l3-3z"/><path d="M12 12v8"/></g>"#
+            ),
+        ),
+        "pin-on.svg" => svg(
+            "0 0 24 24",
+            format!(
+                r#"<path d="M9 4h6l-1 5 3 3H7l3-3z" fill="black"/><path d="M12 12v8" {STROKE} stroke-width="1.7"/>"#
+            ),
+        ),
         // Two links of a chain, for the request tile a pairing puts on the other computer's rack.
         "link.svg" => svg(
             "0 0 24 24",

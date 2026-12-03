@@ -164,6 +164,9 @@ pub fn run() {
     let restored: Vec<(String, PathBuf)> = rack
         .session_tiles()
         .filter_map(|(t, _)| t.session())
+        // A remote session's ID names no file of this computer's Claude app, and each search
+        // for one would read every file the app keeps.
+        .filter(|s| s.remote.is_none())
         .map(|s| (s.id.clone(), s.folder.clone()))
         .collect();
 

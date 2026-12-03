@@ -186,6 +186,14 @@ struct SavedRemote {
     line: Option<String>,
     branch: Option<String>,
     tasks: Option<TaskList>,
+    /// Whether you pinned the session to the rack. A file without it, from before pinning, holds
+    /// only the sessions that were on the rack.
+    #[serde(default = "pinned_before")]
+    pinned: bool,
+}
+
+fn pinned_before() -> bool {
+    true
 }
 
 /// A time in milliseconds since 1970, as Plates' files hold it.
@@ -204,9 +212,14 @@ pub(crate) fn time(ms: u64) -> SystemTime {
 
 /// Writes the rack's session tiles, shown and dismissed, to `path`, as `save` writes your own.
 pub fn save_sessions(rack: &Rack, path: &Path) -> io::Result<()> {
+    // A remote session you haven't pinned is saved too, so its computer's tile counts it while
+    // the link opens again.
+    let unpinned = rack.all_unpinned().map(|t| (t, false, false));
     let sessions = rack
         .session_tiles()
-        .filter_map(|(tile, dismissed)| {
+        .map(|(t, dismissed)| (t, dismissed, true))
+        .chain(unpinned)
+        .filter_map(|(tile, dismissed, pinned)| {
             let s = tile.session()?;
             Some(SavedSession {
                 id: s.id.clone(),
@@ -238,6 +251,7 @@ pub fn save_sessions(rack: &Rack, path: &Path) -> io::Result<()> {
                     line: s.line.clone(),
                     branch: r.branch.clone(),
                     tasks: r.tasks.clone(),
+                    pinned,
                 }),
             })
         })
@@ -287,7 +301,9 @@ pub fn load_sessions(rack: &mut Rack, path: &Path, now: SystemTime) -> io::Resul
         session.control_ids = s.control_ids;
         // A remote session's tile shows unreachable from the start, until the link to its
         // computer opens and that computer sends the session again.
+        let mut pinned = true;
         if let Some(r) = s.remote {
+            pinned = r.pinned;
             session.line = r.line;
             session.remote = Some(Remote {
                 computer: r.computer,
@@ -300,6 +316,10 @@ pub fn load_sessions(rack: &mut Rack, path: &Path, now: SystemTime) -> io::Resul
             });
         }
         session.refresh_line(now);
+        if !pinned {
+            rack.restore_unpinned(session, now);
+            continue;
+        }
         rack.restore_session(session, s.timer, s.dismissed, now);
     }
     rack.gather_families();
@@ -468,12 +488,18 @@ mod tests {
             None,
         ))
         .unwrap();
-        rack.mirror("pc", "PC", shared, UNIX_EPOCH);
+        let id = rack.mirror("pc", "PC", shared.clone(), UNIX_EPOCH).unwrap();
+        rack.pin(id, UNIX_EPOCH);
+        let mut other = shared;
+        other.id = "b".into();
+        rack.mirror("pc", "PC", other, UNIX_EPOCH);
         save_sessions(&rack, &path).unwrap();
 
         let mut loaded = Rack::new();
         let now = UNIX_EPOCH + Duration::from_secs(60);
         load_sessions(&mut loaded, &path, now).unwrap();
+        assert_eq!(loaded.tiles().len(), 1, "the pinned one is on the rack");
+        assert_eq!(loaded.unpinned("pc").count(), 1, "the other waits off it");
         let s = loaded.tiles()[0].session().unwrap();
         let r = s.remote.as_ref().unwrap();
         assert_eq!((r.computer.as_str(), r.id.as_str()), ("pc", "a"));

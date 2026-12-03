@@ -371,28 +371,67 @@ pub fn rack(now: SystemTime) -> (Rack, TileId) {
         let id = rack.add_own(title, ago(90));
         rack.snooze(id, Timer::later(ago(20), 4), ago(20));
     }
-    // A session on the PC in the other room, whose Plates sends it over the link, waits on
-    // you, so the picture shows a tile from another computer (record/areas/link/01-link.md).
-    let shared = |id: &str, title: &str, summary: &str| {
+    // The PC in the other room sends its sessions over the link. You pinned the one that waits
+    // on you, and the others wait in the PC's own tile (record/areas/link/01-link.md).
+    let shared = |id: &str, title: &str, state: &str, summary: &str, line: &str| {
         plates_core::remote::read(&serde_json::json!({
             "id": id,
             "folder": "C:\\work\\analytics",
             "title": title,
-            "state": "your-turn",
+            "state": state,
             "state_since": plates_core::store::ms(ago(3)),
             "summary": summary,
+            "line": line,
             "control_ids": [format!("session_{id}")],
             "branch": "main",
         }))
         .expect("the made-up session should read")
     };
     let pc = &computers()[0];
-    rack.mirror(
-        &pc.id,
-        &pc.name,
-        shared("export", "Dataset export", "Which format, CSV or Parquet?"),
-        ago(3),
-    );
+    let remote = [
+        (
+            "export",
+            "Dataset export",
+            "your-turn",
+            "Which format, CSV or Parquet?",
+            "",
+        ),
+        (
+            "etl",
+            "Nightly ETL fix",
+            "needs-approval",
+            "Wants to run: dbt run",
+            "",
+        ),
+        (
+            "charts",
+            "Retention charts",
+            "working",
+            "",
+            "Editing cohorts.sql",
+        ),
+        (
+            "seed",
+            "Seed the staging data",
+            "working",
+            "",
+            "Running the seeds",
+        ),
+        ("audit", "Dependency audit", "done", "Nothing outdated.", ""),
+    ];
+    for (i, (id, title, state, summary, line)) in remote.into_iter().enumerate() {
+        let tile = rack.mirror(
+            &pc.id,
+            &pc.name,
+            shared(id, title, state, summary, line),
+            ago(3),
+        );
+        if i == 0
+            && let Some(tile) = tile
+        {
+            rack.pin(tile, ago(3));
+        }
+    }
     rack.tick(now);
     (rack, card)
 }
