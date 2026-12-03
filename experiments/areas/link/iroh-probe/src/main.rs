@@ -256,6 +256,9 @@ async fn dial(mut args: Args) -> Result<()> {
             }
         };
         let mut first = true;
+        // The server sends a line every 2s, so a longer wait means the other computer slept
+        // or its network stopped carrying the link.
+        let mut last_line: Option<Instant> = None;
         loop {
             let left = end.saturating_duration_since(Instant::now());
             match tokio::time::timeout(left, lines.next_line()).await {
@@ -265,6 +268,11 @@ async fn dial(mut args: Args) -> Result<()> {
                         say(format!("first line {:?} after {:?}", line, begun.elapsed()));
                         first = false;
                     }
+                    let now = Instant::now();
+                    if let Some(gap) = last_line.map(|t| now - t).filter(|g| *g > Duration::from_secs(5)) {
+                        say(format!("gap of {gap:?} before {line:?}"));
+                    }
+                    last_line = Some(now);
                 }
                 Ok(Ok(None)) | Ok(Err(_)) => {
                     say(format!("link closed: {:?}", conn.close_reason()));

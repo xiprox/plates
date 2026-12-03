@@ -1,0 +1,117 @@
+The Mac's side of the iroh probe between a Mac and a Windows PC on one local network, 2026-12-03.
+The Mac (macOS 27.2.1) ran experiments/areas/link/iroh-probe's dial; the PC ran its serve, relays on, endpoint c7e8f7b28b…, home relay euc1-1.relay.n0.iroh.link.
+Times in brackets are seconds since the dial started; start and end lines are the Mac's clock in UTC.
+The probe ran from a shell that a Claude Code session in the Claude desktop app started.
+IP addresses are replaced: <PC LAN IP> is the PC's address on the local network, <public IP> the network's public address.
+
+## 1. Direct, 120s
+
+start 08:21:58Z
+[   0.069s] bound 7b701e1f5286522095d5ce5539a31a708eb4beb33b7c5940ffb1ae5c962b6d9d in 60.3565ms (relay On)
+[   0.566s] online in 491.554792ms, home relay reached
+[   0.666s] connected in 100.228042ms: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 62.364125ms
+[   0.666s] dial paths: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 62.364125ms
+[   0.741s] first line "snapshot 0 1796286115225" after 174.57175ms
+[   0.746s] dial paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 62.863061ms | *direct Ip(<PC LAN IP>:53074) rtt 4.036541ms
+[   0.889s] dial paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 70.46966ms | *direct Ip(<PC LAN IP>:53074) rtt 3.241204ms | direct Ip(<public IP>:29265) rtt 5.803625ms
+[   0.889s] dial paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 70.46966ms | *direct Ip(<PC LAN IP>:53074) rtt 3.241204ms
+[   6.822s] dial paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 70.46966ms | *direct Ip(<PC LAN IP>:53074) rtt 3.108572ms | direct Ip(<public IP>:29265) rtt 36.847171ms
+[   6.822s] dial paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 70.46966ms | *direct Ip(<PC LAN IP>:53074) rtt 3.108572ms
+[ 120.568s] done: final paths relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 42.36435ms | *direct Ip(<PC LAN IP>:53074) rtt 2.92994ms
+[ 120.568s] 1 link(s) in 120s
+exit 0
+end 08:23:58Z
+
+## 2. Relay only (--relay-only), 120s
+
+start 08:24:05Z
+[   0.007s] bound 7b701e1f5286522095d5ce5539a31a708eb4beb33b7c5940ffb1ae5c962b6d9d in 6.651792ms (relay Only)
+[   1.336s] online in 1.329176459s, home relay reached
+[   1.400s] connected in 63.315041ms: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 62.62275ms
+[   1.400s] dial paths: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 62.62275ms
+[   1.466s] first line "snapshot 0 1796286243270" after 129.748291ms
+[ 121.338s] done: final paths *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 62.795355ms
+[ 121.338s] 1 link(s) in 120s
+exit 0
+end 08:26:06Z
+
+## 3. 300s, meant to span a 60s sleep of the PC; the PC didn't sleep (no Power-Troubleshooter event that day)
+
+start 08:26:11Z
+[   0.025s] bound 7b701e1f5286522095d5ce5539a31a708eb4beb33b7c5940ffb1ae5c962b6d9d in 24.303792ms (relay On)
+[   1.003s] online in 977.544167ms, home relay reached
+[   1.010s] connected in 6.684209ms: *direct Ip(<PC LAN IP>:53074) rtt 5.943291ms
+[   1.010s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 5.943291ms
+[   1.015s] first line "snapshot 0 1796286368760" after 11.8835ms
+[   1.029s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 4.869769ms | direct Ip(<public IP>:29265) rtt 6.573625ms
+[   1.029s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 4.869769ms
+[   1.406s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 4.888637ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 61.529667ms
+[   6.027s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 4.287721ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 49.26504ms | direct Ip(<public IP>:29265) rtt 5.188083ms
+[   6.027s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 4.287721ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 49.26504ms
+[ 301.005s] done: final paths *direct Ip(<PC LAN IP>:53074) rtt 3.869449ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 39.897216ms
+[ 301.006s] 1 link(s) in 300s
+exit 0
+end 08:31:16Z
+
+## 4. 300s again, for the sleep; the PC didn't sleep again
+
+start 08:35:46Z
+[   0.011s] bound 7b701e1f5286522095d5ce5539a31a708eb4beb33b7c5940ffb1ae5c962b6d9d in 10.657917ms (relay On)
+[   0.507s] online in 490.933625ms, home relay reached
+[   0.512s] connected in 4.946541ms: *direct Ip(<PC LAN IP>:53074) rtt 3.500834ms
+[   0.512s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 3.500834ms
+[   0.517s] first line "snapshot 0 1796286943760" after 9.604875ms
+[   0.531s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 3.270688ms | direct Ip(<public IP>:29265) rtt 6.984084ms
+[   0.531s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 3.270688ms
+[   0.909s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 3.217164ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 61.725542ms
+[   5.530s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 3.100301ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 48.916316ms | direct Ip(<public IP>:29265) rtt 6.21575ms
+[   5.530s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 3.100301ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 48.916316ms
+[ 300.509s] done: final paths *direct Ip(<PC LAN IP>:53074) rtt 3.334794ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 37.933139ms
+[ 300.509s] 1 link(s) in 300s
+exit 0
+end 08:40:47Z
+
+## 5. 420s, during which the PC session killed serve with Stop-Process -Force at 08:41:24.46 UTC by the PC's clock and started it again, same key, at 08:42:24.49. The PC's clock ran about 2.8s behind the Mac's, so the kill fell about 21s into this dial.
+
+start 08:41:06Z
+[   0.027s] bound 7b701e1f5286522095d5ce5539a31a708eb4beb33b7c5940ffb1ae5c962b6d9d in 24.285417ms (relay On)
+[   0.501s] online in 471.895667ms, home relay reached
+[   0.506s] connected in 5.234166ms: *direct Ip(<PC LAN IP>:53074) rtt 3.516375ms
+[   0.506s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 3.516375ms
+[   0.510s] first line "snapshot 0 1796287263712" after 9.348125ms
+[   0.524s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 3.04476ms | direct Ip(<public IP>:29265) rtt 6.342833ms
+[   0.524s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 3.04476ms
+[   0.903s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 2.951895ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 61.170208ms
+[   5.524s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 2.89823ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 48.746769ms | direct Ip(<public IP>:29265) rtt 6.05825ms
+[   5.524s] dial paths: *direct Ip(<PC LAN IP>:53074) rtt 2.89823ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 48.746769ms
+[  41.228s] dial paths: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 45.338115ms
+[  56.228s] link closed: Some(TimedOut)
+[  76.230s] connect timed out after 20s
+[  82.299s] connected in 6.068126959s: *direct Ip(<PC LAN IP>:52772) rtt 4.58ms
+[  82.299s] link was down for 26.070497042s
+[  82.299s] dial paths: *direct Ip(<PC LAN IP>:52772) rtt 4.58ms
+[  82.307s] first line "snapshot 0 1796287345507" after 6.076731459s
+[  82.327s] dial paths: *direct Ip(<PC LAN IP>:52772) rtt 5.052933ms | direct Ip(<public IP>:29229) rtt 13.592375ms
+[  82.328s] dial paths: *direct Ip(<PC LAN IP>:52772) rtt 5.052933ms
+[  82.696s] dial paths: *direct Ip(<PC LAN IP>:52772) rtt 4.765435ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 61.963917ms
+[  87.320s] dial paths: *direct Ip(<PC LAN IP>:52772) rtt 4.27621ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 49.088119ms | direct Ip(<public IP>:29229) rtt 5.691167ms
+[  87.320s] dial paths: *direct Ip(<PC LAN IP>:52772) rtt 4.27621ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 49.088119ms
+[ 420.502s] done: final paths *direct Ip(<PC LAN IP>:52772) rtt 4.199829ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 42.222891ms
+[ 420.504s] 2 link(s) in 420s
+exit 0
+end 08:48:07Z
+
+## 6. The Mac's serve, relays on, while the PC browsed and dialed it: once with relays on, then with --relay-only, 60s each
+<Mac LAN IP> is the Mac's address on the local network. The serve was stopped with pkill after the PC's dials.
+
+start 08:43:12Z
+[   0.006s] bound 2e2e0e8b0538664550f90b96deff7418c707dfd8e355d385fd5c582a3a66bcb8 in 5.933708ms (relay On)
+[   0.480s] online in 473.617833ms, home relay reached
+[   0.483s] addr EndpointAddr { id: PublicKey(2e2e0e8b0538664550f90b96deff7418c707dfd8e355d385fd5c582a3a66bcb8), addrs: {Relay(https://euc1-1.relay.n0.iroh.link./), Ip(<public IP>:29188), Ip(<Mac LAN IP>:49683)} }
+[ 336.989s] accepted c7e8f7b28b
+[ 336.990s] serve paths: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 65.457375ms
+[ 337.033s] serve paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 71.149317ms | *direct Ip(<PC LAN IP>:62111) rtt 2.252625ms
+[ 397.064s] link to c7e8f7b28b ended: connection lost: closed by peer: done (code 0)
+[ 398.189s] accepted c7e8f7b28b
+[ 398.189s] serve paths: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 64.289667ms
+[ 458.264s] link to c7e8f7b28b ended: connection lost: closed by peer: done (code 0)

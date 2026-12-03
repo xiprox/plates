@@ -1,0 +1,126 @@
+The PC half of the iroh link probe, 2026-12-03
+
+The PC runs Windows 11 25H2 (10.0.26200), on a network Windows rates Private, with
+experiments/areas/link/iroh-probe built at 0042c0d. Its home relay was euc1-1.relay.n0.iroh.link.
+The Mac's dials and serve are in the Mac's results; this file is what the PC saw.
+
+Times are UTC by the PC's clock, which the Mac judged about 2.8s behind its own from the accept
+times. Each probe line carries seconds since that run started, and the "started" line before a
+run gives the PC's clock just before it. IP addresses are replaced with <LAN IP> or
+<public IP>, and ticket lines, which encode them, are left out.
+
+== Running the probe
+`cargo run --release -- serve ...` stops with "could not determine which binary to run", since
+the package builds baseline as well as iroh-probe, so the runs below used
+target\release\iroh-probe.exe, which is what `cargo run --release --bin iroh-probe` runs.
+
+The two dials to the Mac used target/keys/pc.key, the key serve was running with, so for those
+2 minutes two endpoints on the PC had the same ID, c7e8f7b2. Both reached the home relay, and
+neither run logged an error, but a relay that sees one ID connect twice may drop the first
+connection, so serve's relay path in that window is untested.
+
+== The Claude desktop app's session files
+The Windows app keeps them under %LOCALAPPDATA%\Claude-Data\claude_<package id>\claude-code-sessions\,
+not under %APPDATA%\Claude\ or the package's LocalCache.
+  local_*.json files:                           442
+  with a non-empty bridgeSessionIds:            429
+  IDs in those lists:                           650
+  IDs not starting session_:                    1, a 28-character ID starting cse_01HR
+The PC's Plates session, open with Remote Control on, listed 3 IDs.
+
+== Opening the Mac's session from the PC
+Start-Process "claude://code/<id>" with the first of the 7 Remote Control IDs of the Mac's Plates
+session, in its file's order, opened that session in the PC's Claude app; asked what the app
+showed, the user answered "The Mac's Plates session". The other 6 weren't tried.
+
+== Windows Defender Firewall
+A prompt appeared when serve first started. Its wording and the networks it offered weren't
+captured. The firewall's own log (Microsoft-Windows-Windows Firewall With Advanced Security/Firewall):
+  08:14:20.79  2097 rule added: iroh-probe.exe, Inbound, Block, Private, TCP
+  08:14:20.80  2097 rule added: iroh-probe.exe, Inbound, Block, Private, UDP
+               (serve started at 08:14:19.90, so 0.9s after it, while the prompt waited)
+  08:20:17.09  2099 rule changed, three times each for UDP then TCP, to Allow, Private
+               (when the user clicked Allow)
+No rule for the Public profile was added.
+
+== Sleep
+The PC didn't sleep. The newest Power-Troubleshooter event 1 is from 2026-08-16, and the System log
+has no Kernel-Power 42 or 107 event on 2026-12-03, through 08:41:14.
+
+== serve, first run, relays on: the three dials and the sleep rerun
+  started 2026-12-03T08:14:19.9041837Z
+      Finished `release` profile [optimized] target(s) in 0.36s
+       Running `target\release\iroh-probe.exe serve --key target/keys/pc.key`
+  [   0.035s] bound c7e8f7b28b821cc93b1210e4adbcdd69a1cafae8509e6d49dca23032740da96a in 34.7655ms (relay On)
+  [   0.514s] online in 478.5259ms, home relay reached
+  [   0.514s] addr EndpointAddr { id: PublicKey(c7e8f7b28b821cc93b1210e4adbcdd69a1cafae8509e6d49dca23032740da96a), addrs: {Relay(https://euc1-1.relay.n0.iroh.link./), Ip(<public IP>:29265), Ip(<LAN IP>:53074)} }
+  [ 454.613s] accepted 7b701e1f52
+  [ 454.613s] serve paths: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 61.9715ms
+  [ 454.662s] serve paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 61.9715ms | *direct Ip(<LAN IP>:57341) rtt 3.5127ms
+  [ 454.805s] serve paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 64.164798ms | *direct Ip(<LAN IP>:57341) rtt 2.649833ms | direct Ip(<public IP>:29217) rtt 4.4866ms
+  [ 454.806s] serve paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 64.164798ms | *direct Ip(<LAN IP>:57341) rtt 2.649833ms
+  [ 460.734s] serve paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 64.164798ms | *direct Ip(<LAN IP>:57341) rtt 7.311015ms | direct Ip(<public IP>:29217) rtt 5.4919ms
+  [ 460.739s] serve paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 64.164798ms | *direct Ip(<LAN IP>:57341) rtt 6.734325ms
+  [ 574.928s] link to 7b701e1f52 ended: connection lost: closed by peer: done (code 0)
+  [ 582.658s] accepted 7b701e1f52
+  [ 582.658s] serve paths: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 61.3876ms
+  [ 702.986s] link to 7b701e1f52 ended: connection lost: closed by peer: done (code 0)
+  [ 708.148s] accepted 7b701e1f52
+  [ 708.148s] serve paths: *direct Ip(<LAN IP>:54953) rtt 4.0112ms
+  [ 708.575s] serve paths: *direct Ip(<LAN IP>:54953) rtt 4.350497ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 32.3925ms
+  [1008.997s] link to 7b701e1f52 ended: connection lost: closed by peer: done (code 0)
+  [1283.148s] accepted 7b701e1f52
+  [1283.148s] serve paths: *direct Ip(<LAN IP>:59531) rtt 3.3091ms
+  [1283.574s] serve paths: *direct Ip(<LAN IP>:59531) rtt 3.337193ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 32.1506ms
+  [1583.959s] link to 7b701e1f52 ended: connection lost: closed by peer: done (code 0)
+  [1603.100s] accepted 7b701e1f52
+  [1603.100s] serve paths: *direct Ip(<LAN IP>:56918) rtt 3.0452ms
+  [1603.528s] serve paths: *direct Ip(<LAN IP>:56918) rtt 3.049389ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 32.7499ms
+  error: process didn't exit successfully: `target\release\iroh-probe.exe serve --key target/keys/pc.key` (exit code: 0xffffffff)
+
+== serve, second run: killed with Stop-Process -Force at 08:41:24.46, started again at 08:42:24.49
+  started 2026-12-03T08:42:24.4929140Z
+  [   0.030s] bound c7e8f7b28b821cc93b1210e4adbcdd69a1cafae8509e6d49dca23032740da96a in 30.1224ms (relay On)
+  [   0.516s] online in 485.0731ms, home relay reached
+  [   0.516s] addr EndpointAddr { id: PublicKey(c7e8f7b28b821cc93b1210e4adbcdd69a1cafae8509e6d49dca23032740da96a), addrs: {Relay(https://euc1-1.relay.n0.iroh.link./), Ip(<public IP>:29229), Ip(<LAN IP>:52772)} }
+  [   0.935s] accepted 7b701e1f52
+  [   0.935s] serve paths: *direct Ip(<LAN IP>:56918) rtt 7.8692ms
+  [   1.363s] serve paths: *direct Ip(<LAN IP>:56918) rtt 6.530029ms | relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 32.8365ms
+  [ 339.855s] link to 7b701e1f52 ended: connection lost: closed by peer: done (code 0)
+  (stopped with Stop-Process at 08:52:42.31, after the Mac said it was done)
+
+== browse --seconds 15, after the Mac began serving as 2e2e0e8b05
+  started 2026-12-03T08:48:29.8578702Z
+  [   0.032s] bound 51a1c34189d6adc2de43c906729f11e7569c2a40a4c7a64880388eb7e6022ee4 in 32.0188ms (relay Off)
+  [   0.801s] found EndpointInfo { endpoint_id: PublicKey(2e2e0e8b0538664550f90b96deff7418c707dfd8e355d385fd5c582a3a66bcb8), data: EndpointData { addrs: [Ip(<public IP>:29188), Ip(<LAN IP>:49683), Relay(https://euc1-1.relay.n0.iroh.link./)], user_data: None } }
+  [   1.652s] found EndpointInfo { endpoint_id: PublicKey(c7e8f7b28b821cc93b1210e4adbcdd69a1cafae8509e6d49dca23032740da96a), data: EndpointData { addrs: [Ip(<public IP>:29229), Ip(<LAN IP>:52772), Relay(https://euc1-1.relay.n0.iroh.link./)], user_data: None } }
+  exit 0 at 2026-12-03T08:48:44.9336376Z
+
+== dial <the Mac> --key target/keys/pc.key --seconds 60
+  started 2026-12-03T08:48:44.9346376Z
+  [   0.020s] bound c7e8f7b28b821cc93b1210e4adbcdd69a1cafae8509e6d49dca23032740da96a in 20.0181ms (relay On)
+  [   0.503s] online in 483.1104ms, home relay reached
+  [   0.636s] connected in 132.7153ms: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 65.2731ms
+  [   0.636s] dial paths: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 65.2731ms
+  [   0.706s] first line "snapshot 0 1796287729319" after 202.8407ms
+  [   0.712s] dial paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 65.046087ms | *direct Ip(<LAN IP>:49683) rtt 2.2381ms
+  [   0.720s] dial paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 66.471113ms | *direct Ip(<LAN IP>:49683) rtt 3.520075ms | direct Ip(<public IP>:29188) rtt 6.812ms
+  [   0.721s] dial paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 66.471113ms | *direct Ip(<LAN IP>:49683) rtt 3.520075ms
+  [   0.752s] dial paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 66.471113ms | *direct Ip(<LAN IP>:49683) rtt 3.685727ms | direct Ip(<public IP>:29188) rtt 5.718ms
+  [   0.752s] dial paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 66.471113ms | *direct Ip(<LAN IP>:49683) rtt 3.685727ms
+  [   5.734s] dial paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 63.347296ms | *direct Ip(<LAN IP>:49683) rtt 3.606258ms | direct Ip(<public IP>:29188) rtt 8.48ms
+  [   5.734s] dial paths: relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 63.347296ms | *direct Ip(<LAN IP>:49683) rtt 3.606258ms
+  [  60.509s] done: final paths relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 42.97544ms | *direct Ip(<LAN IP>:49683) rtt 3.416012ms
+  [  60.509s] 1 link(s) in 60s
+  exit 0 at 2026-12-03T08:49:45.5389262Z
+
+== dial <the Mac> --key target/keys/pc.key --relay-only --seconds 60
+  started 2026-12-03T08:49:45.5399269Z
+  [   0.026s] bound c7e8f7b28b821cc93b1210e4adbcdd69a1cafae8509e6d49dca23032740da96a in 25.6572ms (relay Only)
+  [   1.165s] online in 1.1390083s, home relay reached
+  [   1.230s] connected in 64.5838ms: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 64.0585ms
+  [   1.230s] dial paths: *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 64.0585ms
+  [   1.301s] first line "snapshot 0 1796287790522" after 135.8175ms
+  [  61.171s] done: final paths *relay Relay(https://euc1-1.relay.n0.iroh.link./) rtt 63.703252ms
+  [  61.171s] 1 link(s) in 60s
+  exit 0 at 2026-12-03T08:50:46.8056480Z
