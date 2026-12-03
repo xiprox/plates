@@ -2,6 +2,44 @@
 
 What we found about the link that carries one computer's sessions to another computer's rack, newest entry first.
 
+## 2026-12-03: iroh links the Mac and the PC directly at a 2ms to 8ms round trip, and the Mac sees the PC's end gone 35s after it dies
+
+**Asked:** does the link [01-link](01-link.md) designs work between the Mac and the Windows PC on one local network, in both directions and through n0's relay?
+Does either OS ask about it, and how long does one end take to notice that the other is gone?
+
+**Expected:** a direct path over the local network, with the relay as a fallback, as between two endpoints on one Mac ([2026-12-02 entry](#2026-12-02-iroh-links-two-endpoints-on-one-mac-directly-in-3ms-or-through-n0s-relay-in-73ms-and-turns-away-a-key-that-isnt-paired)).
+A Windows Defender Firewall prompt on the PC.
+About 30s to notice, since iroh closes a connection after 30s without packets, and sends a keep-alive every 5s (read in noq-proto 1.5.0, `src/config/transport.rs`, `TransportConfig::default`, and iroh 1.5.0, `src/socket.rs`, `HEARTBEAT_INTERVAL`).
+
+**Found:** the probe ran between the Mac, on macOS 27.2.1, and the PC, on Windows 11 25H2, on one local network, driven by a Claude Code session on each computer (measured 2026-12-03, [the Mac's results](../../../experiments/areas/link/results/2026-12-03-iroh-mac-dials-pc.txt), [the PC's results](../../../experiments/areas/link/results/2026-12-03-iroh-pc-and-mac.txt)).
+
+- The Mac's first dial to the PC connected through `euc1-1.relay.n0.iroh.link` in 100ms, and moved to the direct path over the local network 80ms later, with a round trip of 3ms, where it stayed for 120s.
+  Its later dials with relays on connected on the direct path from the start, in 5ms to 7ms, except the one that waited for the PC's restarted probe.
+- Each direct link also found a second direct path, through the network's public IP address, at 4ms to 37ms, which iroh never selected.
+- With the Mac's direct transports removed, the link came up through the relay in 63ms, with a round trip of 63ms, and held for 120s.
+- On the PC, mDNS found the Mac's serve in 0.80s.
+  Its record carried the Mac's local and public addresses and its relay, and no user data.
+- The PC's dial to the Mac connected through the relay in 133ms and moved to the direct path 76ms later, at 2ms to 4ms, and its relay-only dial connected in 65ms.
+  Both held for 60s.
+  Both used the key the PC's serve was running with, so for those 2 minutes two endpoints on the PC shared one endpoint ID, and how the relay treats that is untested.
+- 21s into a dial, the PC session killed its serve with `Stop-Process -Force`, so serve sent no close.
+  About 20s after the kill, the Mac's dial moved from the direct path to the relay, and about 35s after it, the link closed with `TimedOut`.
+  The move fits iroh closing an idle direct path after 15s (read in iroh 1.5.0, `src/socket.rs`, `PATH_MAX_IDLE_TIMEOUT`), and the close came about 5s later than the 30s we expected; why each came when it did is unverified.
+  The probe's next dial gave up at its own 20s limit, and the one after connected 0.5s after the PC's new serve came online, 60s after the kill.
+  We matched times across the two computers with the PC's clock about 2.8s behind the Mac's, judged from when each side logged the same connection.
+- Windows Defender Firewall prompted when serve first started on the PC, and Windows added inbound Block rules for `iroh-probe.exe`, for TCP and UDP on the Private profile, 0.9s after serve started.
+  Clicking Allow turned both into Allow rules, still for the Private profile only, which is the profile of the PC's network.
+  The Mac's dials began after the Allow, so what the Block rules did to a link is untested, and nobody captured the prompt's wording.
+- On the Mac, the probe, started from a shell inside the Claude desktop app, reached the PC over the local network in both directions.
+  Whether macOS asks Plates for Local Network access is unverified, since macOS may have judged the probe by the Claude app's permission, and a Plates build of its own dialing the PC would settle it.
+- The PC never slept: nobody put it to sleep during either of two 300s dials meant to span a 60s sleep, so both held throughout, and the PC's System log has no sleep event on 2026-12-03 through 08:41:14 UTC.
+  So sleep stays untested, as do a drop of Wi-Fi and a path through a network address translator (NAT).
+
+**Changed:** a computer's tiles dim when its link closes, rather than after a redial fails, since the close already comes about 35s after the other end is gone, and a redial to a computer that's gone fails only at the dial's timeout.
+The probe's dial logs any wait over 5s between the lines it receives.
+
+**Affects:** [01-link](01-link.md).
+
 ## 2026-12-02: iroh links two endpoints on one Mac directly in 3ms, or through n0's relay in 73ms, and turns away a key that isn't paired
 
 **Asked:** can iroh 1.5.0 carry the link [decision 005](../../decisions/005-share-sessions-between-computers.md) needs?

@@ -1,5 +1,13 @@
 # Link: sessions from your other computers
 
+> **Note**
+> The [link log's 2026-12-03 entry](log.md#2026-12-03-iroh-links-the-mac-and-the-pc-directly-at-a-2ms-to-8ms-round-trip-and-the-mac-sees-the-pcs-end-gone-35s-after-it-dies) measured the link between the Mac and the PC.
+> The link closed about 35s after the PC's probe was killed, so a computer's tiles dim when its link closes, without waiting for the redial that [Unreachable computers](#unreachable-computers) says must fail first.
+> How long a sleep or a drop of Wi-Fi takes to close the link stays untested.
+> The same entry found that Windows Defender Firewall prompts when the probe first listens on the PC, and adds inbound Block rules for it on the Private profile until you click Allow, which settles that part of [Left open](#left-open) for the probe.
+> The [hooks log's 2026-12-03 entry](../hooks/log.md#2026-12-03-on-windows-a-remote-control-id-opens-another-computers-session) found `bridgeSessionIds` in the Windows app's files, and `claude://code/<id>` opening a Mac session on the PC, which [Remote tiles](#remote-tiles) lists as unverified.
+> Opening a PC session on the Mac, and which ID in a session's list to use, stay untested.
+
 ```text
 Purpose:     How the rack shows the sessions that run on your other computers, and how you pair those computers.
 Depends on:  005-share-sessions-between-computers (../../decisions/005-share-sessions-between-computers.md), 01-core (../core/01-core.md), 02-tiles (../rack/02-tiles.md), 01-window (../rack/01-window.md), and 01-claude-code-hooks (../hooks/01-claude-code-hooks.md).

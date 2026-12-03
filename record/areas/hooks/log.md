@@ -2,6 +2,21 @@
 
 What we found about Claude Code's hooks and the Claude desktop app, newest entry first.
 
+## 2026-12-03: On Windows, a Remote Control ID opens another computer's session
+
+**Asked:** does the Claude desktop app on Windows keep Remote Control IDs in its session files, and does `claude://code/<id>` open another computer's session there?
+
+**Expected:** yes to both, since the macOS app keeps the IDs and handles the link ([2026-12-02 entry](#2026-12-02-a-link-with-a-sessions-remote-control-id-opens-it-on-another-computer)).
+
+**Found:** on Windows 11 25H2, in the folder the [2026-11-15 entry](#2026-11-15-the-claude-desktop-app-keeps-a-file-per-session-with-its-title-and-its-claude-code-session-ids) names, 429 of the app's 442 session files had a non-empty `bridgeSessionIds`, holding 650 IDs, all of which start `session_` except one that starts `cse_` (measured 2026-12-03, [the PC's results](../../../experiments/areas/link/results/2026-12-03-iroh-pc-and-mac.txt)).
+On the PC, `Start-Process "claude://code/<id>"`, with the first of the 7 Remote Control IDs of a session running on the Mac, opened that session in the PC's app, which the user saw as "The Mac's Plates session".
+The other 6 weren't tried, so which entry of a longer list is the current one stays unverified, and opening one of the PC's sessions on the Mac is untested.
+Nobody recorded the Windows app's version.
+
+**Changed:** nothing in Plates.
+
+**Affects:** [01-link](../link/01-link.md#remote-tiles).
+
 ## 2026-12-02: The Claude desktop app's Remote Control state files hold only the Mac's own sessions
 
 **Asked:** can Plates on the Mac read the PC's sessions from the Claude desktop app's own files?
