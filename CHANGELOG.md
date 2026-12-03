@@ -6,7 +6,7 @@
 ### Features
 
 * list your other computers' sessions from a badge, and mark their tiles with a diamond and a computer chip ([e33dfad](https://github.com/xiprox/plates/commit/e33dfad6e748572f8deee5e18e83fb5ba9e41292))
-* pin the sessions you want from your other computers, and keep the rest in one tile ([1bb0d11](https://github.com/xiprox/plates/commit/1bb0d11b2b540827eeee064ce66eec3a830315db))
+* pin the sessions you want from your other computers ([1bb0d11](https://github.com/xiprox/plates/commit/1bb0d11b2b540827eeee064ce66eec3a830315db))
 
 ## [0.10.0](https://github.com/xiprox/plates/compare/v0.9.2...v0.10.0) (2026-12-03)
 
