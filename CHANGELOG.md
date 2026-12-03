@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.13.0](https://github.com/xiprox/plates/compare/v0.12.0...v0.13.0) (2026-12-03)
+
+
+### Features
+
+* a remote session you open from the list visits the rack until you open another ([b76bc4b](https://github.com/xiprox/plates/commit/b76bc4b037e575c0dd183a22c48a9cefc0c4813f))
+
+
+### Bug Fixes
+
+* clicking one of your own tiles leaves a visiting session on the rack ([6f34a87](https://github.com/xiprox/plates/commit/6f34a87626f931ea87afdb0c27930b245288d8ef))
+
 ## [0.12.0](https://github.com/xiprox/plates/compare/v0.11.0...v0.12.0) (2026-12-03)
 
 
