@@ -37,9 +37,10 @@ The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC
 - Each row has the session's marker, title, summary line, and a pin, which is blue for a session pinned to the rack.
   The pin puts the session on the rack, or takes a pinned one off, and leaves the list open.
   Clicking a row closes the list and opens the session as clicking a remote tile does.
-- A session you open from the list without pinning it visits the rack: its tile goes where a pinned one's would, and stays only until you open another session from Plates: click another session's tile or its hover card, click a row in the remote list, or start a session with New session, the hotkey, or a tile's "New session here" (user, 2026-12-03).
+- A session you open from the list without pinning it visits the rack.
+  Its tile goes where a pinned one's would, and stays only until you open another session from Plates: click another session's tile or its hover card, click a row in the remote list, or start a session with New session, the hotkey, or a tile's "New session here" (user, 2026-12-03).
   Then it goes back to the remote list.
-  Plates ends a visit only when you open a session from Plates, so opening another session in the Claude desktop app itself leaves the visiting tile on the rack, and clicking one of your own tiles, which opens no session, does too.
+  Opening another session in the Claude desktop app itself leaves the visiting tile on the rack, and so does clicking one of your own tiles, which opens no session.
   The list's pin, or "Pin" in the visiting tile's menu, keeps it as a pinned one.
 - A remote tile goes in the place [01-core](../core/01-core.md#tiles) gives a new session's tile, with the summary line, timer, tone, hover card, pull request chip, and task list [02-tiles](../rack/02-tiles.md) gives a local session's tile.
   A session you pin starts with no timer, since a timer that ran while it was off the rack would ring the moment you pinned it.
