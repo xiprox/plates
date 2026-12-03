@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/xiprox/plates/compare/v0.9.2...v0.10.0) (2026-12-03)
+
+
+### Features
+
+* show the sessions on your other computers, paired by a 4-digit code ([ca86306](https://github.com/xiprox/plates/commit/ca86306e16d8e59165a6826305053e7531cad3d9))
+
 ## [0.9.2](https://github.com/xiprox/plates/compare/v0.9.1...v0.9.2) (2026-12-01)
 
 
