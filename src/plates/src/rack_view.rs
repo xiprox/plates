@@ -1430,7 +1430,11 @@ impl RackView {
     /// the session in the app does, opens the session there, and clears time-up. The tile's card
     /// waits for the pointer to leave the tile before it can open again.
     pub(crate) fn open_tile(&mut self, id: TileId, cx: &mut Context<Self>) {
-        self.leave_visit(Some(id), cx);
+        // Opening another session ends a visit, and clicking one of your own tiles doesn't, since
+        // it opens no session.
+        if self.rack.tile(id).is_some_and(|t| t.session().is_some()) {
+            self.leave_visit(Some(id), cx);
+        }
         self.opened = Some(id);
         if self.rest.is_some_and(|(resting, _)| resting == id) {
             self.rest = None;

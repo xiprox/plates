@@ -9,11 +9,11 @@
 ```text
 Purpose:     How the rack shows the sessions that run on your other computers, and how you pair those computers.
 Depends on:  005-share-sessions-between-computers (../../decisions/005-share-sessions-between-computers.md), 01-core (../core/01-core.md), 02-tiles (../rack/02-tiles.md), 01-window (../rack/01-window.md), and 01-claude-code-hooks (../hooks/01-claude-code-hooks.md).
-Decides:     What a remote tile shows and does, the remote badge and list, pinning, what stays on each computer, what an unreachable computer's tiles show, the Paired computers page, how you pair two computers, the link's two protocols, and what Plates saves for the link.
+Decides:     What a remote tile shows and does, the remote badge and list, pinning and visiting, what stays on each computer, what an unreachable computer's tiles show, the Paired computers page, how you pair two computers, the link's two protocols, and what Plates saves for the link.
 ```
 
-Each copy of Plates sends its sessions to the copies on the computers you paired it with, over the iroh link [decision 005](../../decisions/005-share-sessions-between-computers.md) chose, and each rack counts the ones you haven't pinned in a badge in its grip band, which opens a list you pin sessions from.
-In this document, a remote session is one that runs on another computer, the remote badge is the grip band's badge for remote sessions, the remote list is the list it opens, and a remote tile is the tile of a remote session on this computer's rack, pinned or visiting.
+Each copy of Plates sends its sessions to the copies on the computers you paired it with, over the iroh link [decision 005](../../decisions/005-share-sessions-between-computers.md) chose, and each rack counts the ones off its rack in a badge in its grip band, which opens a list you pin or open sessions from.
+In this document, a remote session is one that runs on another computer, the remote badge is the grip band's badge for remote sessions, the remote list is the list it opens, and a remote tile is the tile of a remote session on this computer's rack, either one you pinned or one visiting, as a session you open from the remote list does until you open another ([Remote tiles](#remote-tiles)).
 Clicking a remote tile opens the session in this computer's Claude desktop app through Remote Control (measured on Windows, unverified on macOS, as [Remote tiles](#remote-tiles) says), and the rest of what you do to the tile, such as pinning it or setting its timer, stays on this computer (user, 2026-12-02 and 2026-12-03).
 You pair two computers by clicking Pair on one and typing the 4-digit code it shows on the other (user, 2026-12-03).
 The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC, and the images in [mockups/](mockups/) draw each screen.
@@ -37,9 +37,9 @@ The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC
 - Each row has the session's marker, title, summary line, and a pin, which is blue for a session pinned to the rack.
   The pin puts the session on the rack, or takes a pinned one off, and leaves the list open.
   Clicking a row closes the list and opens the session as clicking a remote tile does.
-- A session you open from the list without pinning it visits the rack: its tile goes where a pinned one's would, and stays only until you open another session from Plates, by a tile, a row in the remote list, or New session (user, 2026-12-03).
+- A session you open from the list without pinning it visits the rack: its tile goes where a pinned one's would, and stays only until you open another session from Plates: click another session's tile or its hover card, click a row in the remote list, or start a session with New session, the hotkey, or a tile's "New session here" (user, 2026-12-03).
   Then it goes back to the remote list.
-  Plates can't see which session you open in the Claude desktop app itself, so opening another session there leaves the visiting tile on the rack.
+  Plates ends a visit only when you open a session from Plates, so opening another session in the Claude desktop app itself leaves the visiting tile on the rack, and clicking one of your own tiles, which opens no session, does too.
   The list's pin, or "Pin" in the visiting tile's menu, keeps it as a pinned one.
 - A remote tile goes in the place [01-core](../core/01-core.md#tiles) gives a new session's tile, with the summary line, timer, tone, hover card, pull request chip, and task list [02-tiles](../rack/02-tiles.md) gives a local session's tile.
   A session you pin starts with no timer, since a timer that ran while it was off the rack would ring the moment you pinned it.
@@ -58,10 +58,10 @@ The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC
   Whether the first ID opens every session is unverified, since the other 6 weren't tried, and opening each ID of a session that has several would settle it.
   Whether the Mac's app opens one of the PC's sessions is unverified until a click on the Mac, on the tile of one of the PC's sessions, settles it.
   Clicking the tile of a remote session that has no Remote Control ID, such as one in a terminal, does nothing, as clicking the tile of a local session the app doesn't keep does ([01-claude-code-hooks](../hooks/01-claude-code-hooks.md#opening-a-session)).
-- A remote tile's menu has a local session tile's rows with two changes: it has no "New session here", since the session's folder is on the other computer, and its last row is "Unpin" where a local session's is "Dismiss".
-  A visiting tile's menu has "Pin" and then "Dismiss" there, and Dismiss sends it back to the remote list with no Undo, since the list opens it again in one click.
+- A pinned remote tile's menu has a local session tile's rows with two changes: it has no "New session here", since the session's folder is on the other computer, and its last row is "Unpin" where a local session's is "Dismiss".
+  A visiting tile's menu ends in "Pin" and then "Dismiss", and Dismiss, or a swipe, sends it back to the remote list with no Undo, since the list opens it again in one click.
   The rack's New session, and the hotkey, start a session on this computer (user, 2026-12-03).
-- Unpin, or a swipe, takes the tile off the rack and back into the remote list, stops its timer, and leaves an Undo row that starts with "Unpinned", as Dismiss leaves one that starts with "Dismissed" (user, 2026-12-03).
+- Unpin, or a swipe on a pinned tile, takes the tile off the rack and back into the remote list, stops its timer, and leaves an Undo row that starts with "Unpinned", as Dismiss leaves one that starts with "Dismissed" (user, 2026-12-03).
 - Pinning, snoozing, setting a timer, and marking a turn read or unread change this computer's rack only, and each rack gives a remote tile a place of its own (user, 2026-12-02 and 2026-12-03).
   So a turn you read on the PC stays unread on the Mac until you click its tile there.
 - The other computer sends each session's parent, so a sub-session you pin sits under its parent's tile if you've pinned the parent, as [02-tiles](../rack/02-tiles.md#layout) says, and where a new session's tile goes if you haven't.
@@ -187,7 +187,7 @@ To pair the Mac with Living room PC:
 ## Saving
 
 - In Plates' data folder, `link.key` holds the secret key, and `paired.json` holds each paired computer's endpoint ID, name, and "Show its sessions" switch.
-- Remote sessions go to `sessions.json` with the local ones, each with its computer's endpoint ID and `pinned`, true for a session you pinned and false for one visiting, so after a restart the pinned ones keep their places and timers, and the remote badge counts the rest ([01-core](../core/01-core.md#saving)).
+- Remote sessions go to `sessions.json` with the local ones, each with its computer's endpoint ID and `pinned`, true only for a session you pinned, so after a restart the pinned ones keep their places and timers, a visiting one waits in the remote list, and the remote badge counts it with the rest ([01-core](../core/01-core.md#saving)).
   Until their link opens, they show as unreachable since the time Plates started.
 - `settings.json` holds the relay as `relay`, which Plates reads when it starts, and you change by editing `settings.json` while Plates is closed ([decision 005](../../decisions/005-share-sessions-between-computers.md)):
   - Missing, the endpoint uses `presets::N0` as it comes, with n0's relays.
