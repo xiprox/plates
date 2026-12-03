@@ -67,12 +67,16 @@ You drag it from anywhere on it, throw it out of the way, and dock it to a side 
 - On Windows, starting Plates from Explorer or a shortcut opens no console window, because `tools/build-release.ps1` gives `plates.exe` a console allocation policy of `detached` ([product log](../product/log.md#2026-11-15-the-detached-console-policy-keeps-plates-console-window-away-when-explorer-starts-it)).
   The policy needs Windows 11 24H2 (build 26100) or later (documented, [console allocation policy](https://learn.microsoft.com/en-us/windows/console/console-allocation-policy), as of 2026-11-15).
   That an earlier Windows ignores it and opens the console window is unverified, and starting the release build on Windows 11 23H2 would settle it.
-- Clicking the grip, or right-clicking the grip band at the rack's top, opens a menu with "Connect to Claude Code", "Start at login", a row for updates that [01-updates](../build/01-updates.md#what-the-rack-shows) describes, and "Quit Plates" (user, 2026-11-15, 2026-11-16, 2026-11-24, and 2026-11-25).
-  The menu is 284px wide, for "Connect to Claude Code" and what follows it, so it opens as the moon's list does, 4px under the band with its right edge on the tiles' right edge, rather than at the pointer, from where it reached past the rack's right edge.
+- Clicking the grip, or right-clicking the grip band at the rack's top, opens the rack's menu, in two groups and Quit, with a line between each (user, 2026-11-15, 2026-11-16, 2026-11-24, 2026-11-25, and 2026-12-03):
+  - "Claude Code", whose row says where Plates' connection to Claude Code stands, as [01-claude-code-hooks](../hooks/01-claude-code-hooks.md#installing) describes, and "Paired computers", with how many computers are paired and a chevron, which opens the Paired computers page ([01-link](../link/01-link.md#paired-computers)).
+  - "Start at login", with a switch, and the row for updates that [01-updates](../build/01-updates.md#what-the-rack-shows) describes.
+  - "Quit Plates".
+- The rack's menu is 284px wide, as wide as the Paired computers page it opens, so it opens as the moon's list does, 4px under the band with its right edge on the tiles' right edge, rather than at the pointer, from where it reached past the rack's right edge.
   The grip is a button as tall as the moon's badge, and a second click on it closes the menu, as on the moon.
   Pressing it and moving drags the rack, as anywhere else on the rack does.
   While the rack is docked, you click the strip to slide the rack out, and then right-click the grip band.
-- "Start at login" is off until you click it, since it adds Plates to what Windows runs when you sign in, and a check mark shows while it's on (user, 2026-11-16).
+- "Start at login" is off until you click it, since it adds Plates to what Windows runs when you sign in (user, 2026-11-16).
+  Its switch flips in place, its knob sliding across over 140ms, and the menu stays open (user, 2026-12-03).
   On Windows, it writes a value named "Plates", holding the program's path in quotes, under `HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run`, and clicking it again deletes the value.
   Windows runs each value under that key every time you sign in (documented, [Run and RunOnce registry keys](https://learn.microsoft.com/windows/win32/setupapi/run-and-runonce-registry-keys), as of 2026-11-16), and we haven't measured that: signing out and back in with Start at login on would settle it.
   The value names the program you turned it on from, so a build in another folder needs it turned on again.
@@ -89,15 +93,19 @@ You drag it from anywhere on it, throw it out of the way, and dock it to a side 
 - On macOS, opening `Plates.app` while it runs makes LaunchServices send the running Plates a reopen rather than start a second one, so the rack stays where it is, and the menu bar's "Show Plates" moves it to the middle (unverified, and opening an installed `Plates.app` while it runs would settle it).
   Plates registers no `on_reopen` callback, and GPUI would call one only while the app has no visible window, which never happens while the rack is open (read in gpui-pre-macos 0.3.12, `src/platform.rs`, `should_handle_reopen`).
 - A menu opens below and to the right of the pointer, to its left where the monitor's work area leaves no room on the right, and above the pointer where it leaves no room below (user, 2026-11-15).
-- Each menu fades in over 120ms on Windows, and opens at full opacity on macOS, where a menu stayed see-through ([rack log](log.md#2026-11-24-on-macos-a-menu-stayed-see-through-so-menus-open-at-full-opacity-there)).
-  On Windows, the menu turns on DWM's shadow only once the fade ends, since DWM draws the shadow at full strength from the moment it's on (unverified; watching a menu open with its shadow on from the start would settle it).
+- Each menu fades in over 140ms as it moves the last 6px to where it settles, away from what opened it: down from the band or the pointer, or up toward a pointer it opens above (user, 2026-12-03).
+  It fades out over 90ms as it closes, and a click on one of its rows acts at once, while only the fading waits.
+  A row's 6px corners sit 7px inside the menu's edge, so the menu's corners are 13px, and a highlighted row's corner stays as far from the menu's corner as its sides are from the menu's sides ([rack log](log.md#2026-12-03-macos-fades-and-moves-a-menu-and-a-menus-corners-were-farther-from-its-rows-than-its-sides)).
+- On macOS, the window server fades and moves the menu, so the fade finishes even if GPUI stops drawing the menu partway, which once left a menu see-through ([rack log](log.md#2026-11-24-on-macos-a-menu-stayed-see-through-so-menus-open-at-full-opacity-there)).
+  On Windows, GPUI draws the fade, and the menu moves its window frame by frame.
+  There, the menu turns on DWM's shadow only once the fade ends, and turns it off as a fade out starts, since DWM draws the shadow at full strength from the moment it's on (unverified; watching a menu open with its shadow on from the start would settle it).
 
 ## Tray and menu bar
 
 - Plates puts its icon in Windows' notification area and in macOS' menu bar, since the rack has no taskbar or Dock entry, and a rack out of sight has no other way back (user, 2026-11-16).
 - The icon's menu holds "Show Plates", "Connect to Claude Code", "Start at login", and "Quit Plates".
   [01-claude-code-hooks](../hooks/01-claude-code-hooks.md#installing) says what "Connect to Claude Code" does.
-  "Start at login" is the same setting as the grip band's, and changing it in either menu changes the check mark in both.
+  "Start at login" is the same setting as the grip band's, and changing it in either menu changes the check mark in the tray's menu and the switch in the rack's.
 - "Show Plates" takes the rack out of any dock and puts it at the middle of the primary monitor's work area, since a rack out of sight can be under another window, docked at the edge of a monitor you're not looking at, or off every monitor.
 - On Windows, clicking the icon does what "Show Plates" does, and right-clicking it opens the menu, as Windows' own tray icons do.
   On macOS, clicking it opens the menu, as a menu bar item does.

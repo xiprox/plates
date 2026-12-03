@@ -24,17 +24,17 @@ The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC
 
 - A remote session starts off the rack, in the remote list, until you pin it to the rack (user, 2026-12-03).
 - While any remote session is off the rack, the remote badge sits in the grip band, leftmost of the badges at its right, before the dismissed list's badge and the moon (user, 2026-12-03).
-  It shows a screen and how many remote sessions are off the rack, in a blue tint, as the moon's badge shows how many tiles are snoozed.
+  It shows a screen and how many remote sessions are off the rack, in the blue-gray of a pairing's text and with no tint behind them, as the moon's badge shows how many tiles are snoozed (user, 2026-12-03).
   When any of them needs you, a dot shows beside the count in the most urgent need's color: orange for an approval, then amber for your turn, then green for an unread turn.
   Nothing rings.
 
-![The remote list, with Living room PC's sessions under its name, and the two pinned ones' pins filled](mockups/computer-list.png)
+![The remote list, with Living room PC's sessions under its name, and the two pinned ones' pins blue](mockups/computer-list.png)
 
 - Clicking the remote badge opens the remote list under the band, where the dismissed list opens.
   It holds every remote session under a heading for each computer, computers in the order of their names, and the ones that need you first within each.
   A heading has the computer's name in capitals at its left, "LIVING ROOM PC", and how many sessions it sent at its right, "5 sessions".
   Under the heading of a computer that can't be reached, a second line says since when, such as "Unreachable since 14:02", and its rows dim as [Unreachable computers](#unreachable-computers) says.
-- Each row has the session's marker, title, summary line, and a pin.
+- Each row has the session's marker, title, summary line, and a pin, which is blue for a session pinned to the rack.
   The pin puts the session on the rack, or takes a pinned one off, and leaves the list open.
   Clicking a row closes the list, pins the session, and opens it as clicking a remote tile does, since opening a session is working on it (user, 2026-12-03).
 - A remote tile goes in the place [01-core](../core/01-core.md#tiles) gives a new session's tile, with the summary line, timer, tone, hover card, pull request chip, and task list [02-tiles](../rack/02-tiles.md) gives a local session's tile.
@@ -43,9 +43,10 @@ The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC
   So the marker column, and the docked strip, which shows markers alone, tell remote sessions apart, as a square tells your own tiles apart.
   The diamond sits in the dot's slot, so the chip that starts its title lines up with a local tile's title.
   Where a local waiting session's tile shows two bars, a remote one gets the outlined gray diamond an ended one has.
-- Its title starts with a computer chip, a screen in a small box in the remote badge's blue tint (user, 2026-12-03).
+- Its title starts with a computer chip, a blue-gray screen in a small box with a blue tint (user, 2026-12-03).
   Resting the pointer on the chip opens no hover card.
-  Instead the chip widens to show the computer's name in place of the title, in the blue-gray of its screen, and moving off it puts the title back.
+  Instead the chip widens over 160ms to show the computer's name in place of the title, in the blue-gray of its screen, and the title hides as it starts (user, 2026-12-03).
+  Moving off the chip narrows it over 120ms, and the title comes back once it has.
   The hover card's folder line ([02-tiles](../rack/02-tiles.md#the-hover-card), item 5) starts with the computer's name, such as "Living room PC · analytics · main".
 - Clicking a remote tile opens `claude://code/<id>`, where `<id>` is the first of the session's Remote Control IDs.
   On the PC, the first of a Mac session's 7 IDs opened that session in the Claude desktop app (measured on Windows 11 25H2, 2026-12-03, [hooks log](../hooks/log.md#2026-12-03-on-windows-a-remote-control-id-opens-another-computers-session)).
@@ -74,7 +75,8 @@ The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC
 
 ![The Paired computers page with nothing paired, and with two computers paired](mockups/paired-computers.png)
 
-- The grip band's menu has a "Paired computers…" row under "Start at login", and clicking it opens the Paired computers page where the menu was, as wide as the menu ([01-window](../rack/01-window.md#launching-and-quitting)) (user, 2026-12-02).
+- The grip band's menu has a "Paired computers" row under Claude Code's, with how many computers are paired and a chevron ([01-window](../rack/01-window.md#launching-and-quitting)) (user, 2026-12-02 and 2026-12-03).
+  Clicking it opens the Paired computers page where the menu was, as wide as the menu, and the page fades in over 140ms as it grows out of the menu's rectangle to its own height over 180ms, while the menu fades out.
 - Under its title, "Paired computers", the page says "Open Plates on the other computer, then pair it here. Your own tiles stay on each computer." (user, 2026-12-03).
 - Under each paired computer's name, its card says how the link runs, and while its switch is on, how many of its sessions show here, such as "Direct · 1 session".
   How the link runs is "Direct" with a green dot, "Via relay", or "Unreachable since 14:02".
@@ -85,7 +87,8 @@ The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC
   The other computer's own switch decides whether this computer's sessions show there.
 - Unpair shrinks the card out with an Undo button, as dismissing a tile does ([02-tiles](../rack/02-tiles.md#session-tiles)), and once the Undo goes, this computer forgets the other and closes the link with code 403, which tells the other to forget this one (user, 2026-12-03).
   If you unpair Living room PC on the Mac while the PC can't be reached, the PC finds out when it next dials: the Mac closes that connection with code 403 too, and the PC drops the Mac from its Paired computers page.
-- "+ Pair", at the page's top right, opens the Pair a computer page, and that page's back arrow returns to Paired computers.
+- "+ Pair", at the page's top right, opens the Pair a computer page, and that page's back button, a 24px button with a chevron at its title's left, returns to Paired computers (user, 2026-12-03).
+- Going from one page to the other slides the content in 8px from the side you went toward as it fades in over 160ms, and the window's height eases to the new page's over 180ms, as it does whenever what the page holds changes its height (user, 2026-12-03).
 - With nothing paired, the Paired computers page holds what the Pair a computer page holds, under its own title and subtitle (user, 2026-12-03).
 - Every action on the two pages and on the request tile is a button, so Cancel on the Mac and Decline on the PC, which both end a pairing, look alike.
 
@@ -93,17 +96,19 @@ The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC
 
 ![Pairing: the Mac shows a code, the PC's rack asks for it, and after a wrong code](mockups/pairing.png)
 
-The Pair a computer page lists, under "On this network", each unpaired copy of Plates that multicast DNS (mDNS) finds on the local network, by its computer's name, with a Pair button.
+The Pair a computer page lists, under the heading "ON THIS NETWORK", each unpaired copy of Plates that multicast DNS (mDNS) finds on the local network, by its computer's name, with a Pair button.
+Its headings are set as the menus' headings are, so they don't read as rows of what the page found (user, 2026-12-03).
 Plates looks for as long as the page is open.
-For the page's first 10s, a line under the list says "Still looking", and after that the line goes, or says "No other Plates on this network" if Plates found none.
-Under "Not on this network", two buttons pair a computer that mDNS can't reach, as [Pairing by ID](#pairing-by-id) says.
+For the page's first 10s, a dashed row under the list turns a spinner and says "Looking for Plates on this network…", or "Looking for more…" once Plates has found one.
+After that the row goes, or, if Plates found none, says "No other Plates found" beside a Look again button, which looks for another 10s.
+Under "NOT ON THIS NETWORK", a box says "Copy this Mac's ID, then choose Paste an ID on the other computer." above the two buttons that pair a computer mDNS can't reach, as [Pairing by ID](#pairing-by-id) says.
 
 To pair the Mac with Living room PC:
 
-1. On the Mac, open "Paired computers…" from the grip band's menu.
-   You'll see the Paired computers page where the menu was, and, if nothing is paired yet, Living room PC under "On this network".
+1. On the Mac, open "Paired computers" from the grip band's menu.
+   You'll see the Paired computers page where the menu was, and, if nothing is paired yet, Living room PC under "ON THIS NETWORK".
 2. If a computer is paired already, click + Pair.
-   You'll see Living room PC under "On this network".
+   You'll see Living room PC under "ON THIS NETWORK".
 3. Click Pair beside Living room PC.
    Its row becomes a card that says "Type this code on that computer", with 4 random digits and a Cancel button.
 4. Go to the PC.

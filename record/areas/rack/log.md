@@ -2,6 +2,24 @@
 
 What we found about the rack's window and tiles, newest entry first.
 
+## 2026-12-03: macOS fades and moves a menu, and a menu's corners were farther from its rows than its sides
+
+**Asked:** can the menus fade and move in on macOS, where [a fade GPUI drew left a menu see-through](#2026-11-24-on-macos-a-menu-stayed-see-through-so-menus-open-at-full-opacity-there)?
+And why did the corners of the menus look to the user as though their rows sat off from them?
+
+**Expected:** that the window server would run an `NSAnimationContext` group on the menu's window, its alpha and its frame, without GPUI drawing a frame for it.
+For the corners, that a row's 6px corner sits 7px inside a menu whose corners are 10px, so the gap at a corner isn't the gap at a side.
+
+**Found:** macOS moved the rack's menu the 12 physical pixels from its start to its place in about 100ms of the 140ms the animation asks for, easing out, read from the window's frame every 20ms (measured on macOS 27.2.1, 2026-12-03, [results](results/2026-12-03-menu-motion.txt)).
+We couldn't see the alpha, since `screencapture` needs a permission the Claude app doesn't have, and since the same animation group runs the alpha and the frame, we take it that the alpha ran too (unverified until the user watches a menu open).
+The Paired computers page, which steps its own height from GPUI's frames, grew from the menu's 196px to its 294px in 140ms of its 180ms.
+In captures with every row's background on, each menu's rows sat 7px from the menu's edge at every side and 8.5px from it along the diagonal at each corner, so a highlighted row's corner curved away from the menu's.
+
+**Changed:** menus fade and move in on macOS through the window server, and fade out as they close, on both OSes.
+A menu's corners are 13px, a row's 6px plus the 7px between them, so a highlighted row's corner runs parallel to the menu's.
+
+**Affects:** [01-window](01-window.md#launching-and-quitting), which says how menus open and close.
+
 ## 2026-11-27: The Markdown rules read commands and search patterns as Markdown too
 
 **Asked:** the code review of the Markdown change asked which lines run through `markup::parse` besides Claude's messages.

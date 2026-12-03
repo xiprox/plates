@@ -1,0 +1,46 @@
+Measured on macOS 27.2.1, 2026-12-03, from `plates showcase --capture` with a temporary hook,
+on a display at 2x scale. Positions are in physical pixels.
+
+The rack's menu, opened 6px (12 physical pixels) above where it settles, with
+`native::animate` taking it to its place and to full opacity over 140ms. The top edge of
+the menu's window, read every 20ms after the rack opened it:
+
+menu top at 0ms: 544
+menu top at 20ms: 534
+menu top at 40ms: 538
+menu top at 60ms: 540
+menu top at 80ms: 542
+menu top at 100ms: 544
+menu top at 120ms: 544
+menu top at 140ms: 544
+menu top at 160ms: 544
+menu top at 180ms: 544
+menu top at 200ms: 544
+menu top at 220ms: 544
+
+At 0ms the window still sat where `open_window` put it, at its settled place, see-through,
+before the menu's task moved it to its start and asked macOS to animate it.
+
+The Paired computers page, growing from the rack menu's height (196 logical pixels, 392
+physical) to its own (294, 588) over 180ms, its height read every 20ms:
+
+page height at 0ms: 588
+page height at 20ms: 462
+page height at 40ms: 516
+page height at 60ms: 548
+page height at 80ms: 564
+page height at 100ms: 578
+page height at 120ms: 586
+page height at 140ms: 588
+page height at 160ms: 588
+
+At 0ms the window was at the height `open_window` gave it, before the page's task set it to
+the menu's height.
+
+Gaps between a menu's rows and its outer edge, in logical pixels, measured from captures
+drawn with every row's background on (the menu with a 10px corner radius, a 1px border, a
+6px pad, and rows with 6px corners):
+
+menu-rack: top 7.0, bottom 7.0, left 7.0, right 7.0; along the diagonal at the top-left and
+  bottom-left corners, 8.5
+menu-tile: top 7.0, bottom 7.0, left 7.0, right 7.0; at the corners, 8.5

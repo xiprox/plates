@@ -300,6 +300,9 @@ pub struct RackView {
     /// The remote tile whose computer chip the pointer is on, which shows the computer's name in
     /// place of the title.
     pub(crate) chip_open: Option<TileId>,
+    /// The tile whose computer chip last started to widen or narrow, whether it's widening, and
+    /// when it started.
+    pub(crate) chip_moved: Option<(TileId, bool, Instant)>,
     /// The request a pairing started on another computer, while it's open.
     pub(crate) request: Option<plates_link::Request>,
     /// The request tile at the rack's top, which grows in and shrinks out.
@@ -637,6 +640,7 @@ impl RackView {
             computers: crate::linked::Shared::new(cx),
             computers_window: None,
             chip_open: None,
+            chip_moved: None,
             request: None,
             request_row: None,
             code_input,
@@ -1328,6 +1332,13 @@ impl RackView {
     fn show_connection(&mut self, connection: Option<Connection>, cx: &mut Context<Self>) {
         if self.connection != connection {
             cx.notify();
+            if let Some(menu) = &self.menu
+                && matches!(menu.kind, MenuKind::Rack { .. })
+            {
+                menu.window
+                    .update(cx, |menu, _, cx| menu.set_connection(connection, cx))
+                    .ok();
+            }
         }
         self.connection = connection;
         if let Some(tray) = &self.tray {
@@ -1976,6 +1987,9 @@ impl RackView {
             (pointer.1 - h - 6. * s).max(area.top)
         };
         let bounds = Rect::new((x, y), (w, h));
+        // The menu starts a few pixels toward what opened it and moves away from it into place.
+        let toward = if y == below { -1. } else { 1. };
+        let from = Rect::new((x, y + toward * crate::popup::DROP * s), (w, h));
         let rack = cx.entity().downgrade();
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(Bounds::new(
@@ -2015,7 +2029,17 @@ impl RackView {
         };
         let updates = self.updates.clone();
         match cx.open_window(options, |window, cx| {
-            cx.new(|cx| MenuView::new(rack, kind, bounds, (listed, pinned), updates, window, cx))
+            cx.new(|cx| {
+                MenuView::new(
+                    rack,
+                    kind,
+                    (from, bounds),
+                    (listed, pinned),
+                    updates,
+                    window,
+                    cx,
+                )
+            })
         }) {
             Ok(window) => self.menu = Some(Menu { window, kind }),
             Err(e) => eprintln!("Couldn't open a menu: {e}"),
@@ -2110,7 +2134,7 @@ impl RackView {
     pub(crate) fn close_menu(&mut self, cx: &mut Context<Self>) {
         if let Some(menu) = self.menu.take() {
             menu.window
-                .update(cx, |_, window, _| window.remove_window())
+                .update(cx, |menu, window, cx| menu.fade_out(window, cx))
                 .ok();
         }
     }

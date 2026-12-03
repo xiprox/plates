@@ -132,22 +132,20 @@ fn icon(name: &str) -> Option<String> {
             "0 0 12 12",
             r#"<rect x="2.4" y="2.4" width="7.2" height="7.2" rx="1.7" transform="rotate(45 6 6)" fill="black"/>"#.to_string(),
         ),
+        // The outlined diamond is smaller than the filled one, since an outline reads by its edge
+        // rather than its area: at the filled one's size it drew heavier than the ring a local
+        // session's dot becomes (user, 2026-12-03). On a tile its stroke is 1.5px, as the dot's
+        // ring is.
         "diamond-ring.svg" => svg(
             "0 0 12 12",
-            r#"<rect x="2.9" y="2.9" width="6.2" height="6.2" rx="1.4" transform="rotate(45 6 6)" fill="none" stroke="black" stroke-width="1.4"/>"#.to_string(),
+            r#"<rect x="3.3" y="3.3" width="5.4" height="5.4" rx="1.1" transform="rotate(45 6 6)" fill="none" stroke="black" stroke-width="1.3"/>"#.to_string(),
         ),
-        // A pushpin, outlined for a session that waits off the rack and filled for one pinned
-        // to it, in the remote list.
+        // A pushpin, tilted with its point at the bottom left, for pinning a session from the
+        // remote list. The list draws it blue for a session pinned to the rack.
         "pin.svg" => svg(
             "0 0 24 24",
             format!(
-                r#"<g {STROKE} stroke-width="1.7"><path d="M9 4h6l-1 5 3 3H7l3-3z"/><path d="M12 12v8"/></g>"#
-            ),
-        ),
-        "pin-on.svg" => svg(
-            "0 0 24 24",
-            format!(
-                r#"<path d="M9 4h6l-1 5 3 3H7l3-3z" fill="black"/><path d="M12 12v8" {STROKE} stroke-width="1.7"/>"#
+                r#"<g transform="translate(-1 1) rotate(45 12 12)" {STROKE} stroke-width="1.7"><path d="M9 3.5h6l-1 5.5 3.5 3.5h-11L10 9z"/><path d="M12 12.5v8"/></g>"#
             ),
         ),
         // Two links of a chain, for the request tile a pairing puts on the other computer's rack.
@@ -156,6 +154,17 @@ fn icon(name: &str) -> Option<String> {
             format!(
                 r#"<g {STROKE} stroke-width="1.8"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></g>"#
             ),
+        ),
+        // Three quarters of a ring, which the Pair a computer page turns while it looks for
+        // computers.
+        "spinner.svg" => svg(
+            "0 0 24 24",
+            format!(r#"<path d="M12 4.5a7.5 7.5 0 1 1-7.5 7.5" {STROKE} stroke-width="2"/>"#),
+        ),
+        // A chevron pointing right, at the end of a menu row that opens a page of its own.
+        "chevron-right.svg" => svg(
+            "0 0 24 24",
+            format!(r#"<path d="M9.5 6.5L15 12l-5.5 5.5" {STROKE} stroke-width="1.9"/>"#),
         ),
         "chevron-left.svg" => svg(
             "0 0 24 24",

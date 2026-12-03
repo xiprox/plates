@@ -14,6 +14,7 @@ use crate::{
     menu::clock,
     motion::Rect,
     native,
+    popup::{self, Fade, GROW, OPEN},
     rack_view::RackView,
     view::{
         AMBER, GREEN, MUTED, PAIR_BG, PAIR_BUTTON, PAIR_BUTTON_HOVER, PAIR_BUTTON_TEXT, PAIR_TEXT,
@@ -34,13 +35,19 @@ const GAP: f32 = 8.;
 const HEADER_H: f32 = 24.;
 const SUB_H: f32 = 32.;
 const CARD_H: f32 = 94.;
-const LABEL_H: f32 = 16.;
+const LABEL_H: f32 = 22.;
 const ROW_H: f32 = 34.;
 const LINE_H: f32 = 16.;
-const BUTTONS_H: f32 = 24.;
+const BY_ID_H: f32 = 84.;
 const CODE_H: f32 = 132.;
 
-const SWITCH_ON: u32 = 0x3D7FD0;
+/// How long the page's content takes to slide in when you go from one page to the other, and how
+/// far it slides, toward where you went (user, 2026-12-03).
+const SLIDE: Duration = Duration::from_millis(160);
+const SLIDE_BY: f32 = 8.;
+
+/// How long the spinner in the row that says the page is looking takes to turn once.
+const TURN: Duration = Duration::from_millis(900);
 
 /// What both pages show, which the rack keeps current.
 #[derive(Clone, Default)]
@@ -104,10 +111,25 @@ pub struct ComputersView {
     /// Whether the mouse buttons have been up since the page opened, so the click that opened
     /// it doesn't close it.
     armed: bool,
-    /// The height the window was last given, in the rack's logical pixels.
-    height: f32,
+    /// The window's rectangle on screen, in physical pixels, at its full height when it opened.
+    /// The window keeps its left, top, and right edges while its height eases.
+    bounds: Rect,
+    /// The height the window eases from, the height it eases to, and when it started, in the
+    /// rack's logical pixels, so the page grows out of the menu that opened it and grows or
+    /// shrinks as what it holds changes, rather than snapping (user, 2026-12-03).
+    ease: (f32, f32, Instant),
+    /// The height the window was last given.
+    applied: f32,
+    fade: Fade,
+    /// When you last went from one page to the other, and which way: 1 into Pair a computer, and
+    /// -1 back out of it.
+    slid: Option<(Instant, f32)>,
     /// How many pairings had finished when the page last looked.
     done: u32,
+    /// When each computer's switch last flipped, for its knob's slide.
+    flipped: HashMap<String, Instant>,
+    /// When the page opened, which the spinner turns from.
+    opened: Instant,
 }
 
 impl ComputersView {
@@ -115,17 +137,30 @@ impl ComputersView {
         rack: WeakEntity<RackView>,
         state: Entity<Computers>,
         bounds: Rect,
-        height: f32,
+        // The height of the menu the page opens from, where the menu was, and the page's own.
+        (from, height): (f32, f32),
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
         let hwnd = native::hwnd_of(window);
         let done = state.read(cx).done;
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
-        cx.spawn(async move |_, _| {
+        let fade = Fade::new(hwnd);
+        let scale = (bounds.bottom - bounds.top) / f64::from(height);
+        let start = Rect {
+            bottom: bounds.top + f64::from(from) * scale,
+            ..bounds
+        };
+        cx.spawn(async move |_, cx| {
             native::take_over(hwnd);
-            native::set_bounds(hwnd, bounds);
-            native::set_shadow(hwnd, true);
+            native::set_bounds(hwnd, start);
+            if cfg!(target_os = "macos") {
+                Fade::reveal(hwnd, None);
+            } else {
+                native::set_shadow(hwnd, false);
+                cx.background_executor().timer(OPEN).await;
+                native::set_shadow(hwnd, true);
+            }
         })
         .detach();
         ComputersView {
@@ -134,8 +169,14 @@ impl ComputersView {
             page: Page::List,
             hwnd,
             armed: false,
-            height,
+            bounds,
+            ease: (from, height, Instant::now()),
+            applied: from,
+            fade,
+            slid: None,
             done,
+            flipped: HashMap::new(),
+            opened: Instant::now(),
         }
     }
 
@@ -149,11 +190,26 @@ impl ComputersView {
         Self::blocks_height(&Self::layout(state, page))
     }
 
-    fn close(&mut self, window: &mut Window, cx: &mut App) {
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.rack
             .update(cx, |rack, cx| rack.computers_closed(cx))
             .ok();
-        window.remove_window();
+        self.fade.close(window, cx);
+    }
+
+    // The window's height this frame, as it eases toward the page's.
+    fn height_now(&self) -> f32 {
+        let (from, to, at) = self.ease;
+        from + (to - from) * popup::eased(at, GROW)
+    }
+
+    // Goes to the other page, its content sliding in from the side you went toward.
+    fn go(&mut self, page: Page) {
+        if self.page != page {
+            self.page = page;
+            let toward = if page == Page::Pair { 1. } else { -1. };
+            self.slid = Some((Instant::now(), toward));
+        }
     }
 
     fn blocks_height(blocks: &[Block]) -> f32 {
@@ -184,7 +240,7 @@ impl ComputersView {
         if empty {
             blocks.push(Block::Subtitle);
         }
-        blocks.push(Block::Label("On this network"));
+        blocks.push(Block::Label("ON THIS NETWORK"));
         let nearby: Vec<&(String, String)> = state
             .nearby
             .iter()
@@ -207,13 +263,14 @@ impl ComputersView {
         let looking = state
             .looking_since
             .is_some_and(|since| since.elapsed() < LOOKING);
+        let found = !nearby.is_empty() || pairing.is_some();
         if looking {
-            blocks.push(Block::Line("Still looking"));
-        } else if nearby.is_empty() && pairing.is_none() {
-            blocks.push(Block::Line("No other Plates on this network"));
+            blocks.push(Block::Looking { found });
+        } else if !found {
+            blocks.push(Block::NoneFound);
         }
-        blocks.push(Block::Label("Not on this network"));
-        blocks.push(Block::Buttons);
+        blocks.push(Block::Label("NOT ON THIS NETWORK"));
+        blocks.push(Block::ById);
         if state
             .note
             .as_ref()
@@ -227,14 +284,23 @@ impl ComputersView {
 
 /// One part of a page, laid out at its own height.
 enum Block {
-    Header { back: bool, pair: bool },
+    Header {
+        back: bool,
+        pair: bool,
+    },
     Subtitle,
     Card(String),
     Label(&'static str),
     Nearby(String),
     Code(String),
-    Line(&'static str),
-    Buttons,
+    /// The row that says the page is still looking, after any it found.
+    Looking {
+        found: bool,
+    },
+    /// The row that says the page looked and found none.
+    NoneFound,
+    /// How to pair a computer on another network, with its two buttons.
+    ById,
     Note,
 }
 
@@ -245,10 +311,10 @@ impl Block {
             Block::Subtitle => SUB_H,
             Block::Card(_) => CARD_H,
             Block::Label(_) => LABEL_H,
-            Block::Nearby(_) => ROW_H,
+            Block::Nearby(_) | Block::Looking { .. } | Block::NoneFound => ROW_H,
             Block::Code(_) => CODE_H,
-            Block::Line(_) | Block::Note => LINE_H,
-            Block::Buttons => BUTTONS_H,
+            Block::Note => LINE_H,
+            Block::ById => BY_ID_H,
         }
     }
 }
@@ -294,6 +360,22 @@ fn icon(path: &'static str, color: u32) -> Svg {
         .text_color(rgb(color))
 }
 
+// A row for what the page hasn't found, dashed where a found computer's row is filled.
+fn pending_row(h: Pixels) -> Div {
+    div()
+        .h(h)
+        .px(px(10.))
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .rounded(px(8.))
+        .border_1()
+        .border_dashed()
+        .border_color(rgb(0x2C2D31))
+        .text_size(px(12.))
+        .text_color(rgb(MUTED))
+}
+
 /// An endpoint ID is 64 hexadecimal digits, as iroh writes it.
 fn is_endpoint_id(text: &str) -> bool {
     text.len() == 64 && text.chars().all(|c| c.is_ascii_hexdigit())
@@ -309,14 +391,22 @@ impl ComputersView {
                 } else {
                     "Paired computers"
                 };
+                // The back button is a button as "+ Pair" is, rather than a bare chevron, which read
+                // as a small square (user, 2026-12-03).
                 let back = back.then(|| {
                     div()
                         .id("back")
-                        .rounded(px(5.))
-                        .hover(|s| s.bg(rgb(0x2A2B2F)))
-                        .child(icon("plates/chevron-left.svg", MUTED))
+                        .flex_none()
+                        .size(px(24.))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(6.))
+                        .bg(rgb(0x2A2B2F))
+                        .hover(|s| s.bg(rgb(0x34363C)))
+                        .child(icon("plates/chevron-left.svg", TEXT2).size(px(14.)))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.page = Page::List;
+                            this.go(Page::List);
                             this.rack
                                 .update(cx, |rack, cx| rack.computers_browse(false, cx))
                                 .ok();
@@ -329,7 +419,7 @@ impl ComputersView {
                         .child(icon("plates/plus.svg", TEXT2).size(px(13.)))
                         .child("Pair")
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.page = Page::Pair;
+                            this.go(Page::Pair);
                             this.rack
                                 .update(cx, |rack, cx| rack.computers_browse(true, cx))
                                 .ok();
@@ -345,7 +435,7 @@ impl ComputersView {
                         div()
                             .flex()
                             .items_center()
-                            .gap(px(4.))
+                            .gap(px(8.))
                             .children(back)
                             .child(
                                 div()
@@ -368,12 +458,16 @@ impl ComputersView {
                 )
                 .into_any_element(),
             Block::Card(id) => self.card(id, state, cx),
+            // A heading over what the page found, set as the menus' headings are, so it doesn't
+            // read as one of the rows under it (user, 2026-12-03).
             Block::Label(text) => div()
                 .h(h)
+                .px(px(2.))
                 .flex()
                 .items_end()
                 .text_size(px(11.))
-                .text_color(rgb(0x77777E))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(MUTED))
                 .child(*text)
                 .into_any_element(),
             Block::Nearby(id) => {
@@ -477,53 +571,97 @@ impl ComputersView {
                     )
                     .into_any_element()
             }
-            Block::Line(text) => div()
-                .h(h)
-                .flex()
-                .items_center()
-                .text_size(px(11.))
-                .text_color(rgb(MUTED))
-                .child(*text)
+            // While the page looks, a dashed row with a turning spinner holds the place of the
+            // computers it may still find.
+            Block::Looking { found } => {
+                let turned = std::f32::consts::TAU
+                    * (self.opened.elapsed().as_secs_f32() / TURN.as_secs_f32()).fract();
+                pending_row(h)
+                    .child(
+                        icon("plates/spinner.svg", MUTED)
+                            .with_transformation(Transformation::rotate(radians(turned))),
+                    )
+                    .child(if *found {
+                        "Looking for more\u{2026}"
+                    } else {
+                        "Looking for Plates on this network\u{2026}"
+                    })
+                    .into_any_element()
+            }
+            Block::NoneFound => pending_row(h)
+                .pr(px(6.))
+                .child(div().flex_1().child("No other Plates found"))
+                .child(button("look-again", "Look again").on_click(cx.listener(
+                    |this, _: &ClickEvent, _, cx| {
+                        this.rack
+                            .update(cx, |rack, cx| rack.computers_browse(true, cx))
+                            .ok();
+                    },
+                )))
                 .into_any_element(),
-            Block::Buttons => {
+            Block::ById => {
                 let own = state.own_id.clone();
                 div()
                     .h(h)
+                    .p(px(10.))
                     .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(button("copy-id", format!("Copy this {THIS}'s ID")).on_click(
-                        cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            if let Some(id) = &own {
-                                cx.write_to_clipboard(ClipboardItem::new_string(id.clone()));
-                                this.rack
-                                    .update(cx, |rack, cx| {
-                                        rack.computers_note("Copied. Paste it on the other computer.", cx)
-                                    })
-                                    .ok();
-                            }
-                        }),
-                    ))
-                    .child(button("paste-id", "Paste an ID").on_click(cx.listener(
-                        |this, _: &ClickEvent, _, cx| {
-                            let text = cx
-                                .read_from_clipboard()
-                                .and_then(|c| c.text())
-                                .map(|t| t.trim().to_string())
-                                .unwrap_or_default();
-                            if is_endpoint_id(&text) {
-                                this.rack
-                                    .update(cx, |rack, cx| rack.computers_pair(&text, cx))
-                                    .ok();
-                            } else {
-                                this.rack
-                                    .update(cx, |rack, cx| {
-                                        rack.computers_note("The clipboard holds no ID from Plates.", cx)
-                                    })
-                                    .ok();
-                            }
-                        },
-                    )))
+                    .flex_col()
+                    .justify_between()
+                    .rounded(px(8.))
+                    .bg(rgb(TILE))
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .line_height(px(16.))
+                            .text_color(rgb(TEXT2))
+                            .child(format!(
+                                "Copy this {THIS}'s ID, then choose Paste an ID on the other computer."
+                            )),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(6.))
+                            .child(button("copy-id", format!("Copy this {THIS}'s ID")).on_click(
+                                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                    if let Some(id) = &own {
+                                        cx.write_to_clipboard(ClipboardItem::new_string(id.clone()));
+                                        this.rack
+                                            .update(cx, |rack, cx| {
+                                                rack.computers_note(
+                                                    "Copied. Paste it on the other computer.",
+                                                    cx,
+                                                )
+                                            })
+                                            .ok();
+                                    }
+                                }),
+                            ))
+                            .child(button("paste-id", "Paste an ID").on_click(cx.listener(
+                                |this, _: &ClickEvent, _, cx| {
+                                    let text = cx
+                                        .read_from_clipboard()
+                                        .and_then(|c| c.text())
+                                        .map(|t| t.trim().to_string())
+                                        .unwrap_or_default();
+                                    if is_endpoint_id(&text) {
+                                        this.rack
+                                            .update(cx, |rack, cx| rack.computers_pair(&text, cx))
+                                            .ok();
+                                    } else {
+                                        this.rack
+                                            .update(cx, |rack, cx| {
+                                                rack.computers_note(
+                                                    "The clipboard holds no ID from Plates.",
+                                                    cx,
+                                                )
+                                            })
+                                            .ok();
+                                    }
+                                },
+                            ))),
+                    )
                     .into_any_element()
             }
             Block::Note => div()
@@ -559,26 +697,7 @@ impl ComputersView {
         };
         let shown = peer.shown;
         let (switch_peer, unpair_peer) = (peer.id.clone(), peer.id.clone());
-        let switch = div()
-            .relative()
-            .flex_none()
-            .w(px(26.))
-            .h(px(15.))
-            .rounded(px(8.))
-            .bg(rgb(if shown { SWITCH_ON } else { 0x3A3B40 }))
-            .child({
-                let knob = div()
-                    .absolute()
-                    .top(px(2.))
-                    .size(px(11.))
-                    .rounded_full()
-                    .bg(rgb(if shown { 0xFFFFFF } else { 0x9A9AA0 }));
-                if shown {
-                    knob.right(px(2.))
-                } else {
-                    knob.left(px(2.))
-                }
-            });
+        let switch = crate::view::switch(shown, self.flipped.get(id).copied());
         div()
             .h(px(CARD_H))
             .px(px(12.))
@@ -639,6 +758,7 @@ impl ComputersView {
                             .child(switch)
                             .child("Show its sessions")
                             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.flipped.insert(switch_peer.clone(), Instant::now());
                                 this.rack
                                     .update(cx, |rack, cx| {
                                         rack.computers_show(&switch_peer, !shown, cx)
@@ -681,7 +801,10 @@ impl Render for ComputersView {
         let down = native::left_button_down() || native::right_button_down();
         if !down {
             self.armed = true;
-        } else if self.armed && !native::window_rect(self.hwnd).contains(native::cursor_pos()) {
+        } else if self.armed
+            && !self.fade.is_closing()
+            && !native::window_rect(self.hwnd).contains(native::cursor_pos())
+        {
             self.close(window, cx);
         }
         window.request_animation_frame();
@@ -691,35 +814,71 @@ impl Render for ComputersView {
         let state = self.state.read(cx).clone();
         if state.done != self.done {
             self.done = state.done;
-            self.page = Page::List;
+            self.go(Page::List);
         }
         let blocks = Self::layout(&state, self.page);
         let height = Self::blocks_height(&blocks);
-        // The window follows the page's height, growing or shrinking from its bottom, as the
-        // dismissed list does when you forget a row.
-        if (height - self.height).abs() > 0.5 {
-            let r = native::window_rect(self.hwnd);
-            let scale = (r.bottom - r.top) / f64::from(self.height);
-            let bottom = r.top + f64::from(height) * scale;
-            native::set_bounds(self.hwnd, Rect { bottom, ..r });
-            self.height = height;
+        if (height - self.ease.1).abs() > 0.5 {
+            self.ease = (self.height_now(), height, Instant::now());
         }
+        // The window's top stays put while its bottom follows the height, as the dismissed list's
+        // does when you forget a row. The page is drawn at the height of this frame and clips
+        // what's below it, so nothing on it moves while the window grows or shrinks.
+        let now = self.height_now();
+        if (now - self.applied).abs() > 0.1 {
+            self.applied = now;
+            let bottom = self.bounds.top + f64::from(now) * native::scale(window);
+            let r = Rect {
+                bottom,
+                ..self.bounds
+            };
+            let hwnd = self.hwnd;
+            // GPUI can't take the WM_MOVE a SetWindowPos sends while it draws, as
+            // RackView::place says, so the move waits for a task.
+            cx.foreground_executor()
+                .spawn(async move { native::set_bounds(hwnd, r) })
+                .detach();
+        }
+        let (shift, shown) = match self.slid {
+            Some((at, toward)) => {
+                let k = popup::eased(at, SLIDE);
+                (toward * SLIDE_BY * (1. - k), k)
+            }
+            None => (0., 1.),
+        };
         let children: Vec<AnyElement> = blocks
             .iter()
             .map(|b| self.render_block(b, &state, cx))
             .collect();
+        // A closing page still shows as it fades, and a cover over it takes the pointer.
+        let cover = self
+            .fade
+            .is_closing()
+            .then(|| div().absolute().size_full().occlude());
         div()
-            .size_full()
+            .relative()
+            .opacity(self.fade.shown())
+            .w_full()
+            .h(px(now))
+            .overflow_hidden()
             .font_family("Inter")
             .line_height(relative(1.21))
             .p(px(PAD))
-            .flex()
-            .flex_col()
-            .gap(px(GAP))
             .rounded(px(14.))
             .bg(rgb(0x141416))
             .border_1()
             .border_color(rgb(0x34363C))
-            .children(children)
+            .child(
+                div()
+                    .flex_none()
+                    .relative()
+                    .left(px(shift))
+                    .opacity(shown)
+                    .flex()
+                    .flex_col()
+                    .gap(px(GAP))
+                    .children(children),
+            )
+            .children(cover)
     }
 }

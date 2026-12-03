@@ -1,7 +1,7 @@
 //! The rack's menus: a popup window of their own at the pointer that opened them, so they can
 //! reach past the rack's edges without growing the rack's window.
 
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use gpui_kit::*;
 use plates_core::{
@@ -13,11 +13,12 @@ use plates_core::{
 use crate::{
     motion::Rect,
     native,
+    popup::{self, Fade, OPEN},
     rack_view::RackView,
     updates::{State, Updates},
     view::{
-        APPROVAL_TEXT, BLUE, BORDER, MUTED, TEAL, TEXT, TEXT2, TILE, WORKING_TEXT, YOUR_TURN_TEXT,
-        marker, white,
+        AMBER, APPROVAL_TEXT, BLUE, BORDER, GREEN, MUTED, TEAL, TEXT, TEXT2, TILE, WORKING_TEXT,
+        YOUR_TURN_TEXT, marker, white,
     },
 };
 
@@ -26,9 +27,13 @@ pub const MENU_W: f32 = 156.;
 /// The lists of snoozed and archived tiles are wider than the other menus, for their titles.
 const LIST_W: f32 = 260.;
 
-/// The rack's own menu is wider still, for "Connect to Claude Code" and "Update needed" side by
-/// side, which take 245px with the gap between them, and it still fits inside the 304px rack.
+/// The rack's own menu is wider still, as wide as the Paired computers page it opens, which
+/// still fits inside the 304px rack.
 pub(crate) const RACK_MENU_W: f32 = 284.;
+
+/// The rack's menu's height: a 1px border and a 6px pad top and bottom, five 32px rows, and two
+/// 11px separators. The Paired computers page grows out of it.
+pub(crate) const RACK_MENU_H: f32 = 196.;
 
 /// The width of the list of your computers' sessions, which shows each one's summary line.
 const COMPUTER_W: f32 = 300.;
@@ -40,20 +45,18 @@ const REMOTE_MAX_H: f32 = 13. + 27. + 44. * 8.;
 /// How many rows the archive's list shows before it scrolls.
 const ARCHIVE_ROWS: usize = 8;
 
-/// How long a menu takes to fade in.
-const FADE: Duration = Duration::from_millis(120);
-
 /// Which menu a right-click opens.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum MenuKind {
     /// The timer lengths, from a tile's hourglass.
     Timer(TileId),
     /// Plates itself, from the grip band at the rack's top, with whether Plates starts at login,
-    /// which the rack reads from the registry as it opens the menu, and whether Plates is
-    /// connected to Claude Code, as the rack last read it.
+    /// which the rack reads from the registry as it opens the menu, whether Plates is connected
+    /// to Claude Code, as the rack last read it, and how many computers are paired.
     Rack {
         login: bool,
         connection: Option<Connection>,
+        paired: usize,
     },
     /// A tile, from its text: whether a finished session's row marks its turn read or unread, and
     /// what the row that takes the tile off the rack does, which the rack works out as it opens
@@ -100,8 +103,7 @@ impl MenuKind {
             // A 6px pad top and bottom, a 23px heading, six 32px rows to remind you in, a 27px
             // heading, four 32px rows to snooze for, and a 1px border.
             MenuKind::Timer(_) => 384.,
-            // A 6px pad top and bottom, five 32px rows, and a 1px border.
-            MenuKind::Rack { .. } => 173.,
+            MenuKind::Rack { .. } => RACK_MENU_H,
             // A 6px pad top and bottom, a 32px row each, and a 1px border.
             MenuKind::Tile(_, read, take_off, here) => {
                 let rows =
@@ -155,7 +157,13 @@ pub struct MenuView {
     /// Whether the mouse buttons have been up since the menu opened, so the right-click that
     /// opened it doesn't close it.
     armed: bool,
-    opened: Instant,
+    fade: Fade,
+    /// Where the menu starts, `popup::DROP` short of where it settles, and where it settles, in
+    /// physical pixels, and whether it has settled there, for Windows, where the menu moves
+    /// itself frame by frame.
+    from: Rect,
+    to: Rect,
+    settled: bool,
     /// The snoozed or archived tiles as they stood when the rack opened the list of them, with
     /// when each archived one was removed. The menu can't read the rack while drawing, since GPUI
     /// draws a new window once before open_window returns, and the rack is still handling the
@@ -168,13 +176,15 @@ pub struct MenuView {
     updates: Entity<Updates>,
     /// The listed sessions of a computer that are pinned to the rack, for their pins.
     pinned: Vec<TileId>,
+    /// When Start at login's switch last flipped, for its knob's slide.
+    login_moved: Option<Instant>,
 }
 
 impl MenuView {
     pub fn new(
         rack: WeakEntity<RackView>,
         kind: MenuKind,
-        bounds: Rect,
+        (from, to): (Rect, Rect),
         (listed, pinned): (Vec<(Tile, Option<SystemTime>)>, Vec<TileId>),
         updates: Entity<Updates>,
         window: &mut Window,
@@ -182,14 +192,21 @@ impl MenuView {
     ) -> Self {
         let hwnd = native::hwnd_of(window);
         cx.observe(&updates, |_, _, cx| cx.notify()).detach();
-        // DWM draws the shadow at full strength around the whole window, so it waits for the
-        // fade to finish rather than outline a menu that isn't there yet.
+        let fade = Fade::new(hwnd);
+        // The menu fades in as it moves the last few pixels to where it settles, away from what
+        // opened it (user, 2026-12-03). On Windows, DWM draws the shadow at full strength around
+        // the whole window, so it waits for the fade to finish rather than outline a menu that
+        // isn't there yet.
         cx.spawn(async move |_, cx| {
             native::take_over(hwnd);
-            native::set_bounds(hwnd, bounds);
-            native::set_shadow(hwnd, false);
-            cx.background_executor().timer(FADE).await;
-            native::set_shadow(hwnd, true);
+            native::set_bounds(hwnd, from);
+            if cfg!(target_os = "macos") {
+                Fade::reveal(hwnd, Some(to));
+            } else {
+                native::set_shadow(hwnd, false);
+                cx.background_executor().timer(OPEN).await;
+                native::set_shadow(hwnd, true);
+            }
         })
         .detach();
         MenuView {
@@ -197,10 +214,25 @@ impl MenuView {
             kind,
             hwnd,
             armed: false,
-            opened: Instant::now(),
+            fade,
+            from,
+            to,
+            settled: cfg!(target_os = "macos"),
             listed,
             updates,
             pinned,
+            login_moved: None,
+        }
+    }
+
+    /// Shows where Plates' connection to Claude Code stands in the rack's menu, as the rack read
+    /// it again while the menu was open.
+    pub fn set_connection(&mut self, now: Option<Connection>, cx: &mut Context<Self>) {
+        if let MenuKind::Rack { connection, .. } = &mut self.kind
+            && *connection != now
+        {
+            *connection = now;
+            cx.notify();
         }
     }
 
@@ -262,7 +294,7 @@ impl MenuView {
                         this.rack
                             .update(cx, |rack, cx| rack.snooze_for(tile, h, cx))
                             .ok();
-                        window.remove_window();
+                        this.fade.close(window, cx);
                     }))
                     .into_any_element(),
             );
@@ -273,7 +305,7 @@ impl MenuView {
                     this.rack
                         .update(cx, |rack, cx| rack.pick_tomorrow(tile, cx))
                         .ok();
-                    window.remove_window();
+                    this.fade.close(window, cx);
                 }))
                 .into_any_element(),
         );
@@ -325,7 +357,7 @@ impl MenuView {
                     )
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.rack.update(cx, |rack, cx| rack.wake(id, cx)).ok();
-                        window.remove_window();
+                        this.fade.close(window, cx);
                     }))
                     .into_any_element(),
             );
@@ -431,7 +463,7 @@ impl MenuView {
                 )
                 .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                     this.rack.update(cx, |rack, cx| rack.unarchive(id, cx)).ok();
-                    window.remove_window();
+                    this.fade.close(window, cx);
                 }))
         });
         vec![
@@ -458,62 +490,39 @@ impl MenuView {
             this.rack
                 .update(cx, |rack, cx| rack.pick_minutes(tile, minutes, cx))
                 .ok();
-            window.remove_window();
+            this.fade.close(window, cx);
         })
     }
 
+    // The rack's menu, in two groups and Quit: what Plates is connected to, Claude Code and your
+    // other computers, then how Plates runs, at login and at which version (user, 2026-12-03).
     fn rack_items(
         &self,
         login: bool,
         connection: Option<Connection>,
+        paired: usize,
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
-        let check = || {
-            svg()
-                .flex_none()
-                .path("plates/check.svg")
-                .size(px(16.))
-                .text_color(rgb(TEXT))
-                .into_any_element()
-        };
-        // A connection another copy or version of Plates left says so where the check would be,
-        // as the tray's item does in its text.
-        let connected = match connection {
-            Some(Connection::On) => Some(check()),
-            Some(Connection::Stale) => Some(
-                div()
-                    .flex_none()
-                    .text_size(px(11.5))
-                    .text_color(rgb(YOUR_TURN_TEXT))
-                    .child("Update needed")
-                    .into_any_element(),
-            ),
-            Some(Connection::Off) | None => None,
-        };
-        // Plates starts at login only once you turn it on, here or in the tray's menu, since it
-        // adds Plates to what Windows runs when you sign in (user, 2026-11-16).
-        let login_check = login.then(check);
+        let count = (paired > 0).then(|| paired.to_string());
         vec![
-            Self::row("connect", "Connect to Claude Code")
-                .children(connected)
-                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                    this.rack
-                        .update(cx, |rack, cx| rack.connect_from_menu(cx))
-                        .ok();
-                    this.close(window, cx);
-                }))
-                .into_any_element(),
-            Self::row("login", "Start at login")
-                .children(login_check)
-                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                    if !native::set_start_at_login(!login) {
-                        eprintln!("Couldn't change whether Plates starts at login.");
-                    }
-                    this.rack.update(cx, |rack, _| rack.login_changed()).ok();
-                    this.close(window, cx);
-                }))
-                .into_any_element(),
-            Self::row("computers", "Paired computers\u{2026}")
+            self.claude_code_row(connection, cx),
+            Self::row("computers", "Paired computers")
+                .child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(4.))
+                        .text_size(px(11.5))
+                        .text_color(rgb(MUTED))
+                        .children(count)
+                        .child(
+                            svg()
+                                .path("plates/chevron-right.svg")
+                                .size(px(14.))
+                                .text_color(rgb(MUTED)),
+                        ),
+                )
                 .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                     this.close(window, cx);
                     this.rack
@@ -521,7 +530,27 @@ impl MenuView {
                         .ok();
                 }))
                 .into_any_element(),
+            separator(),
+            // Plates starts at login only once you turn it on, here or in the tray's menu, since
+            // it adds Plates to what the OS runs when you sign in (user, 2026-11-16). The switch
+            // flips in place and leaves the menu open, as a setting does.
+            Self::row("login", "Start at login")
+                .child(crate::view::switch(login, self.login_moved))
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    let MenuKind::Rack { login, .. } = &mut this.kind else {
+                        return;
+                    };
+                    if !native::set_start_at_login(!*login) {
+                        eprintln!("Couldn't change whether Plates starts at login.");
+                    }
+                    *login = native::starts_at_login();
+                    this.login_moved = Some(Instant::now());
+                    this.rack.update(cx, |rack, _| rack.login_changed()).ok();
+                    cx.notify();
+                }))
+                .into_any_element(),
             self.update_row(cx),
+            separator(),
             Self::row("quit", "Quit Plates")
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     if this.rack.update(cx, |rack, cx| rack.quit(cx)).is_err() {
@@ -530,6 +559,70 @@ impl MenuView {
                 }))
                 .into_any_element(),
         ]
+    }
+
+    // Claude Code's row says where the connection stands, since "Connect to Claude Code" with a
+    // check mark read as an action still to do (user, 2026-12-03). While Plates is connected, the
+    // state gives way to "Disconnect…" with the pointer on the row, as a dismissed tile's time
+    // gives way to its ×, and otherwise a button says what a click does. A click anywhere on the
+    // row asks before it changes anything, as the tray's item does
+    // (record/areas/hooks/01-claude-code-hooks.md).
+    fn claude_code_row(
+        &self,
+        connection: Option<Connection>,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let row: SharedString = "claude-code".into();
+        let right = match connection {
+            Some(Connection::On) => div()
+                .flex_none()
+                .relative()
+                .flex()
+                .items_center()
+                .text_size(px(11.5))
+                .text_color(rgb(MUTED))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .group_hover(row.clone(), |s| s.opacity(0.))
+                        .child(dot(GREEN))
+                        .child("Connected"),
+                )
+                .child(
+                    div()
+                        .absolute()
+                        .right_0()
+                        .top_0()
+                        .bottom_0()
+                        .flex()
+                        .items_center()
+                        .whitespace_nowrap()
+                        .text_color(rgb(TEXT2))
+                        .opacity(0.)
+                        .group_hover(row.clone(), |s| s.opacity(1.))
+                        .child("Disconnect\u{2026}"),
+                ),
+            Some(Connection::Stale) => div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(px(6.))
+                .child(dot(AMBER))
+                .child(row_button("Update", row.clone())),
+            Some(Connection::Off) | None => row_button("Connect", row.clone()),
+        };
+        Self::row("claude-code", "Claude Code")
+            .group(row)
+            .child(right)
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.rack
+                    .update(cx, |rack, cx| rack.connect_from_menu(cx))
+                    .ok();
+                this.close(window, cx);
+            }))
+            .into_any_element()
     }
 
     // The row for updates says where an update stands, with the version that runs at its right,
@@ -697,10 +790,12 @@ impl MenuView {
             let id = t.id;
             let pinned = self.pinned.contains(&id);
             let (line, color) = list_line(t);
+            // The pin's hover box is 32px in the 44px row, 6px from its right edge, so the box is
+            // as far from the row's right edge as from its top and bottom.
             let pin = div()
                 .id(("pin", id.0))
                 .flex_none()
-                .size(px(26.))
+                .size(px(32.))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -708,11 +803,7 @@ impl MenuView {
                 .hover(|s| s.bg(white(0.08)))
                 .child(
                     svg()
-                        .path(if pinned {
-                            "plates/pin-on.svg"
-                        } else {
-                            "plates/pin.svg"
-                        })
+                        .path("plates/pin.svg")
                         .size(px(15.))
                         .text_color(rgb(if pinned { BLUE } else { MUTED })),
                 )
@@ -734,7 +825,7 @@ impl MenuView {
                 .flex_none()
                 .h(px(44.))
                 .pl(px(10.))
-                .pr(px(4.))
+                .pr(px(6.))
                 .flex()
                 .items_center()
                 .gap(px(9.))
@@ -788,7 +879,7 @@ impl MenuView {
 
     // Forgets an archived tile and takes its row out of the list, which shrinks from the bottom,
     // under the badge it opened from, or closes once it's empty.
-    fn forget(&mut self, id: TileId, window: &mut Window, cx: &mut App) {
+    fn forget(&mut self, id: TileId, window: &mut Window, cx: &mut Context<Self>) {
         self.rack
             .update(cx, |rack, cx| rack.forget_archived(id, cx))
             .ok();
@@ -807,9 +898,14 @@ impl MenuView {
         native::set_bounds(self.hwnd, Rect { bottom, ..r });
     }
 
-    fn close(&mut self, window: &mut Window, cx: &mut App) {
+    fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.rack.update(cx, |rack, _| rack.menu_closed()).ok();
-        window.remove_window();
+        self.fade.close(window, cx);
+    }
+
+    /// Fades the menu out and removes it, for the rack, which has already let it go.
+    pub fn fade_out(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.fade.close(window, cx);
     }
 }
 
@@ -821,14 +917,32 @@ impl Render for MenuView {
         let down = native::left_button_down() || native::right_button_down();
         if !down {
             self.armed = true;
-        } else if self.armed && !native::window_rect(self.hwnd).contains(native::cursor_pos()) {
+        } else if self.armed
+            && !self.fade.is_closing()
+            && !native::window_rect(self.hwnd).contains(native::cursor_pos())
+        {
             self.close(window, cx);
         }
         window.request_animation_frame();
+        if !self.settled {
+            let k = f64::from(popup::eased(self.fade.opened(), OPEN));
+            let r = popup::between(self.from, self.to, k);
+            let hwnd = self.hwnd;
+            // GPUI can't take the WM_MOVE a SetWindowPos sends while it draws, as
+            // RackView::place says, so the move waits for a task.
+            cx.foreground_executor()
+                .spawn(async move { native::set_bounds(hwnd, r) })
+                .detach();
+            self.settled = k >= 1.;
+        }
 
         let items = match self.kind {
             MenuKind::Timer(tile) => self.timer_items(tile, cx),
-            MenuKind::Rack { login, connection } => self.rack_items(login, connection, cx),
+            MenuKind::Rack {
+                login,
+                connection,
+                paired,
+            } => self.rack_items(login, connection, paired, cx),
             MenuKind::Tile(tile, read, take_off, here) => {
                 self.tile_items(tile, read, take_off, here, cx)
             }
@@ -836,29 +950,63 @@ impl Render for MenuView {
             MenuKind::Archived { .. } => self.archived_items(cx),
             MenuKind::Remote { .. } => self.remote_items(cx),
         };
-        // On macOS, a menu that faded in stayed see-through, the tiles under it showing through
-        // its panel, which fits a window that stops drawing partway through the fade, as one
-        // showcase run did after 129ms. A menu that opened at full opacity was opaque, so menus
-        // open that way there (seen on macOS 26.5.2, 2026-11-24, record/areas/rack/log.md).
-        let shown = if cfg!(target_os = "macos") {
-            1.
-        } else {
-            (self.opened.elapsed().as_secs_f32() / FADE.as_secs_f32()).min(1.)
-        };
+        // A closing menu still shows as it fades, and a cover over it takes the pointer, so its
+        // rows neither light up nor take a second click.
+        let cover = self
+            .fade
+            .is_closing()
+            .then(|| div().absolute().size_full().occlude());
         div()
-            .opacity(1. - (1. - shown).powi(3))
+            .relative()
+            .opacity(self.fade.shown())
             .size_full()
             .font_family("Inter")
             .line_height(relative(1.21))
             .p(px(6.))
             .flex()
             .flex_col()
-            .rounded(px(10.))
+            // A row's 6px corners sit 7px inside the menu's edge, its 1px border and 6px pad, so
+            // the menu's corners are 13px, and a highlighted row's corner runs parallel to the
+            // menu's, as far from it as the row's sides are.
+            .rounded(px(13.))
             .bg(rgb(TILE))
             .border_1()
             .border_color(rgb(0x34363C))
             .children(items)
+            .children(cover)
     }
+}
+
+// A line between a menu's groups of rows, 11px with its margins.
+fn separator() -> AnyElement {
+    div()
+        .flex_none()
+        .h(px(1.))
+        .mx(px(4.))
+        .my(px(5.))
+        .bg(rgb(0x2C2D31))
+        .into_any_element()
+}
+
+fn dot(color: u32) -> Div {
+    div().flex_none().size(px(6.)).rounded_full().bg(rgb(color))
+}
+
+// A button at the end of a menu row, which says what clicking the row does. The row's own hover
+// color is the button's resting one, so the button lightens with the row to stay visible.
+fn row_button(label: &'static str, row: SharedString) -> Div {
+    div()
+        .flex_none()
+        .h(px(22.))
+        .px(px(8.))
+        .flex()
+        .items_center()
+        .rounded(px(6.))
+        .bg(rgb(0x2A2B2F))
+        .group_hover(row, |s| s.bg(rgb(0x3A3C42)))
+        .text_size(px(11.5))
+        .text_color(rgb(0xD8D8DC))
+        .child(label)
 }
 
 // The line a listed session shows under its title, in its tile's colors.

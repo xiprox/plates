@@ -346,7 +346,8 @@ impl RackView {
             .map_or_else(|| peer.to_string(), |l| l.name_of(peer))
     }
 
-    /// Opens the Paired computers page under the grip band, where the rack's menu was.
+    /// Opens the Paired computers page under the grip band, where the rack's menu was, growing
+    /// out of the menu's rectangle as the menu fades.
     pub(crate) fn open_computers(&mut self, cx: &mut Context<Self>) {
         self.close_menu(cx);
         self.close_card(cx);
@@ -389,7 +390,16 @@ impl RackView {
         let rack = cx.entity().downgrade();
         let state = self.computers.entity();
         match cx.open_window(options, |window, cx| {
-            cx.new(|cx| ComputersView::new(rack, state, bounds, height, window, cx))
+            cx.new(|cx| {
+                ComputersView::new(
+                    rack,
+                    state,
+                    bounds,
+                    (crate::menu::RACK_MENU_H, height),
+                    window,
+                    cx,
+                )
+            })
         }) {
             Ok(window) => self.computers_window = Some(window),
             Err(e) => eprintln!("Couldn't open the Paired computers page: {e}"),

@@ -87,6 +87,82 @@ fn grown(row: AnyElement, full: f32, factor: f32) -> AnyElement {
         .into_any_element()
 }
 
+/// How long a remote tile's computer chip takes to widen to show its computer's name, and to
+/// narrow back.
+const CHIP_OPEN: Duration = Duration::from_millis(160);
+const CHIP_CLOSE: Duration = Duration::from_millis(120);
+
+// The width of a computer's name in the chip, 11.5px Inter Medium, from the font's advances, which
+// leave out kerning, so it can be a pixel or so off the drawn width.
+fn chip_name_width(name: &str, cx: &App) -> f32 {
+    let text = cx.text_system();
+    let id = text.resolve_font(&Font {
+        weight: FontWeight::MEDIUM,
+        ..font("Inter")
+    });
+    name.chars()
+        .map(|c| {
+            text.advance(id, px(11.5), c)
+                .map_or(0., |s| f32::from(s.width))
+        })
+        .sum()
+}
+
+impl RackView {
+    // How far open a tile's computer chip is, from 0 shut to 1 showing its computer's name.
+    fn chip_shown(&self, id: plates_core::TileId) -> f32 {
+        let open = self.chip_open == Some(id);
+        let Some((_, opening, at)) = self.chip_moved.filter(|(tile, ..)| *tile == id) else {
+            return if open { 1. } else { 0. };
+        };
+        let length = if opening { CHIP_OPEN } else { CHIP_CLOSE };
+        let t = (at.elapsed().as_secs_f32() / length.as_secs_f32()).min(1.);
+        let k = 1. - (1. - t).powi(3);
+        if opening { k } else { 1. - k }
+    }
+
+    fn chip_animating(&self) -> bool {
+        self.chip_moved.is_some_and(|(_, opening, at)| {
+            at.elapsed() < if opening { CHIP_OPEN } else { CHIP_CLOSE }
+        })
+    }
+}
+
+/// A switch's track while it's on, and while it's off.
+const SWITCH_ON: u32 = 0x3D7FD0;
+const SWITCH_OFF: u32 = 0x3A3B40;
+
+/// How long a switch's knob takes to cross its track.
+pub(crate) const SWITCH_SLIDE: Duration = Duration::from_millis(140);
+
+/// A switch, 26px by 15px, for a setting that's on or off, with its knob at the end it's at.
+/// `moved` is when it last flipped: for `SWITCH_SLIDE` after that, the knob slides from the other
+/// end, so the view that draws it has to draw every frame until then.
+pub(crate) fn switch(on: bool, moved: Option<Instant>) -> Div {
+    let t = moved.map_or(1., |at| {
+        (at.elapsed().as_secs_f32() / SWITCH_SLIDE.as_secs_f32()).min(1.)
+    });
+    let k = 1. - (1. - t).powi(3);
+    // The knob's left edge, 2px in from whichever end it's at.
+    let (from, to) = if on { (2., 13.) } else { (13., 2.) };
+    div()
+        .relative()
+        .flex_none()
+        .w(px(26.))
+        .h(px(15.))
+        .rounded(px(8.))
+        .bg(rgb(if on { SWITCH_ON } else { SWITCH_OFF }))
+        .child(
+            div()
+                .absolute()
+                .top(px(2.))
+                .left(px(from + (to - from) * k))
+                .size(px(11.))
+                .rounded_full()
+                .bg(rgb(if on { 0xFFFFFF } else { 0x9A9AA0 })),
+        )
+}
+
 /// The bell's size in the grip band.
 const BELL_SIZE: f32 = 14.;
 /// How long the bell swings after it turns.
@@ -123,10 +199,9 @@ pub(crate) const PAIR_TEXT: u32 = 0x8FA6C4;
 pub(crate) const PAIR_BUTTON: u32 = 0x2A374B;
 pub(crate) const PAIR_BUTTON_HOVER: u32 = 0x33435B;
 pub(crate) const PAIR_BUTTON_TEXT: u32 = 0xD6E2F2;
-/// The blue tint of the chip before a remote tile's title and of the band's badge for remote
-/// sessions, the tint of a pairing's box seen on a tile.
+/// The blue tint of the chip before a remote tile's title, the tint of a pairing's box seen on a
+/// tile.
 pub(crate) const CHIP_BG: u32 = 0x243044;
-const CHIP_HOVER: u32 = 0x2B394F;
 
 /// A tile's row once grown: the tile and the 6px gap below it.
 pub(crate) const ROW_H: f32 = TILE_H + 6.;
@@ -696,16 +771,23 @@ impl RackView {
         } else {
             title.line_clamp(2).line_height(relative(1.25))
         };
-        // A remote session's title starts with a chip that holds a screen, in the blue tint of
-        // the band's badge for remote sessions. Resting the pointer on it widens it over the title
-        // to show the computer's name, and leaving puts the title back (user, 2026-12-03).
+        // A remote session's title starts with a chip that holds a screen, in a blue tint. Resting
+        // the pointer on it widens it to show the computer's name in place of the title, and
+        // leaving narrows it again. The chip widens and narrows over a few frames, while the title
+        // hides at once as the chip starts to widen and comes back once it has narrowed
+        // (user, 2026-12-03).
+        let shown = self.chip_shown(id);
         let computer = t.session().and_then(|s| s.remote.as_ref()).map(|r| {
-            let open = self.chip_open == Some(id);
             let spots = self.spots.clone();
+            // Shut, the chip is its 12px screen and 4px either side. Open, it adds a 5px gap, the
+            // name, and 3px after it.
+            let open_w = (chip_name_width(&r.name, cx) + 8.).ceil();
             div()
                 .id(("computer-chip", id.0))
                 .flex_none()
                 .h(px(17.))
+                .w(px(20. + open_w * shown))
+                .overflow_hidden()
                 .px(px(4.))
                 .flex()
                 .items_center()
@@ -719,8 +801,9 @@ impl RackView {
                         .size(px(12.))
                         .text_color(rgb(PAIR_TEXT)),
                 )
-                .children(open.then(|| {
+                .children((shown > 0.).then(|| {
                     div()
+                        .flex_none()
                         .pr(px(3.))
                         .text_size(px(11.5))
                         .font_weight(FontWeight::MEDIUM)
@@ -736,6 +819,7 @@ impl RackView {
                         (false, other) => other,
                     };
                     if this.chip_open != was {
+                        this.chip_moved = Some((id, this.chip_open == Some(id), Instant::now()));
                         cx.notify();
                     }
                 }))
@@ -751,16 +835,13 @@ impl RackView {
                 )
         });
         let title = match computer {
-            Some(chip) => {
-                let open = self.chip_open == Some(id);
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(7.))
-                    .min_w_0()
-                    .child(chip)
-                    .children((!open).then(|| title.min_w_0()))
-            }
+            Some(chip) => div()
+                .flex()
+                .items_center()
+                .gap(px(7.))
+                .min_w_0()
+                .child(chip)
+                .children((shown == 0.).then(|| title.min_w_0())),
             None => title,
         };
         // A pull request's chip sits at the end of the title: beside its one line, or level with
@@ -1215,9 +1296,9 @@ impl RackView {
     }
 
     // While any session of a paired computer waits off the rack, a screen with their count sits
-    // left of the dismissed list's badge, in the blue tint the chip before a remote tile's title
-    // has, with a dot in the color of the most urgent need among them, as the moon has for a
-    // snoozed session. Clicking it lists every computer's sessions, where a pin puts one on the
+    // left of the dismissed list's badge, in a pairing's blue-gray with no tint behind it, as the
+    // other badges have none, and with a dot in the color of the most urgent need among them, as
+    // the moon has for a snoozed session. Clicking it lists every computer's sessions, where a pin puts one on the
     // rack (user, 2026-12-03).
     fn remote_badge(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
         let off: Vec<&Tile> = self.rack.all_unpinned().collect();
@@ -1249,8 +1330,7 @@ impl RackView {
                 .items_center()
                 .gap(px(4.))
                 .rounded(px(6.))
-                .bg(rgb(CHIP_BG))
-                .hover(|s| s.bg(rgb(CHIP_HOVER)))
+                .hover(|s| s.bg(rgb(BORDER)))
                 .child(
                     svg()
                         .path("plates/computer.svg")
@@ -1653,9 +1733,11 @@ impl RackView {
         // rack's menu, which a right-click on the band opens as well (user, 2026-11-16).
         // Pressing it and moving drags the rack, as anywhere else on it does.
         let connection = self.connection;
+        let paired = self.computers.read(cx).peers.len();
         let rack_menu = move || MenuKind::Rack {
             login: native::starts_at_login(),
             connection,
+            paired,
         };
         // A dot on the grip's top-right corner says the menu has news before you open it: teal
         // while an update is ready (record/areas/build/01-updates.md), or else amber while Claude
@@ -1928,7 +2010,12 @@ impl Render for RackView {
             .request_row
             .as_ref()
             .is_some_and(|row| row.animating(now));
-        if self.animating() || self.tiles_animating() || self.rows.animating(now) || request_moves {
+        if self.animating()
+            || self.tiles_animating()
+            || self.rows.animating(now)
+            || request_moves
+            || self.chip_animating()
+        {
             window.request_animation_frame();
         }
         let content = match self.docked {

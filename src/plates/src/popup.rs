@@ -38,6 +38,99 @@ pub fn options(from: Rect, scale: f64) -> WindowOptions {
     }
 }
 
+/// How long a menu, or the Paired computers page, takes to fade in as it opens, and how far a
+/// menu moves toward where it settles as it does (user, 2026-12-03).
+pub const OPEN: Duration = Duration::from_millis(140);
+pub const DROP: f64 = 6.;
+
+/// How long a menu, or the Paired computers page, takes to fade out as it closes. A click on one
+/// of its rows acts at once, and only the menu's fading waits.
+pub const CLOSE: Duration = Duration::from_millis(90);
+
+// How far through `length` the time since `at` is, eased out, from 0 to 1.
+pub fn eased(at: Instant, length: Duration) -> f32 {
+    let t = (at.elapsed().as_secs_f32() / length.as_secs_f32()).min(1.);
+    1. - (1. - t).powi(3)
+}
+
+/// A popup's fade, in as it opens and out as it closes, after which the popup's window goes.
+///
+/// On macOS, the window server fades the window, since GPUI once stopped drawing a menu's frames
+/// partway through a fade it drew itself, leaving the menu see-through
+/// (record/areas/rack/log.md, 2026-11-24). On Windows, GPUI draws the popup at `shown`.
+pub struct Fade {
+    hwnd: isize,
+    opened: Instant,
+    closing: Option<Instant>,
+}
+
+impl Fade {
+    /// Starts the popup see-through on macOS. The view calls it from its `new`, inside
+    /// `open_window`, which draws a frame before it returns, so the popup never shows before it
+    /// fades in.
+    pub fn new(hwnd: isize) -> Self {
+        #[cfg(target_os = "macos")]
+        native::set_alpha(hwnd, 0.);
+        Fade {
+            hwnd,
+            opened: Instant::now(),
+            closing: None,
+        }
+    }
+
+    /// Fades the popup in on macOS, moving it to `to` as it does if one is given. On Windows,
+    /// `shown` fades it frame by frame, and `to` is the view's to reach.
+    pub fn reveal(hwnd: isize, to: Option<Rect>) {
+        #[cfg(target_os = "macos")]
+        native::animate(hwnd, to, 1., OPEN.as_secs_f64());
+        #[cfg(not(target_os = "macos"))]
+        let _ = (hwnd, to);
+    }
+
+    /// How opaque GPUI draws the popup this frame: always 1 on macOS, where the window server
+    /// fades it.
+    pub fn shown(&self) -> f32 {
+        if cfg!(target_os = "macos") {
+            return 1.;
+        }
+        let open = eased(self.opened, OPEN);
+        match self.closing {
+            Some(at) => open * (1. - eased(at, CLOSE)),
+            None => open,
+        }
+    }
+
+    pub fn opened(&self) -> Instant {
+        self.opened
+    }
+
+    pub fn is_closing(&self) -> bool {
+        self.closing.is_some()
+    }
+
+    /// Fades the popup out, then removes its window. A second call does nothing.
+    pub fn close<V: 'static>(&mut self, window: &mut Window, cx: &mut Context<V>) {
+        if self.closing.is_some() {
+            return;
+        }
+        self.closing = Some(Instant::now());
+        // DWM draws the shadow at full strength around the whole window, so it goes as the fade
+        // starts rather than outline a popup that's going.
+        #[cfg(target_os = "macos")]
+        native::animate(self.hwnd, None, 0., CLOSE.as_secs_f64());
+        #[cfg(not(target_os = "macos"))]
+        native::set_shadow(self.hwnd, false);
+        let handle = window.window_handle();
+        cx.spawn(async move |_, cx| {
+            cx.background_executor().timer(CLOSE).await;
+            handle
+                .update(cx, |_, window, _| window.remove_window())
+                .ok();
+        })
+        .detach();
+    }
+}
+
 /// A popup's growth from the rectangle it opens over to its full size.
 pub struct Grow {
     hwnd: isize,
@@ -99,6 +192,17 @@ impl Grow {
                 .detach();
         }
         grown
+    }
+}
+
+/// The rectangle `k` of the way from `a` to `b`.
+pub fn between(a: Rect, b: Rect, k: f64) -> Rect {
+    let lerp = |a: f64, b: f64| a + (b - a) * k;
+    Rect {
+        left: lerp(a.left, b.left),
+        top: lerp(a.top, b.top),
+        right: lerp(a.right, b.right),
+        bottom: lerp(a.bottom, b.bottom),
     }
 }
 

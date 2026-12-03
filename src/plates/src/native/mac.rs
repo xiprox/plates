@@ -149,6 +149,41 @@ pub fn set_shadow(h: isize, on: bool) {
     }
 }
 
+/// Sets how opaque macOS draws a window, its shadow included, from 0 to 1. Windows has no
+/// counterpart here, since GPUI draws a popup's fade there.
+pub fn set_alpha(h: isize, alpha: f64) {
+    if let Some(w) = window(h) {
+        unsafe { w.setAlphaValue(alpha) };
+    }
+}
+
+/// Has macOS take a window to `alpha`, and to `to` if one is given, over `secs`, easing out.
+/// The window server runs the animation, so it finishes even when GPUI stops drawing the window's
+/// frames partway, which left a menu that GPUI faded see-through
+/// (record/areas/rack/log.md, 2026-11-24). Windows has no counterpart here, as `set_alpha` says.
+pub fn animate(h: isize, to: Option<Rect>, alpha: f64, secs: f64) {
+    let Some(w) = window(h) else {
+        return;
+    };
+    unsafe {
+        let context = objc2::class!(NSAnimationContext);
+        let _: () = msg_send![context, beginGrouping];
+        let current: *mut AnyObject = msg_send![context, currentContext];
+        let _: () = msg_send![current, setDuration: secs];
+        if let Some(timing) = objc2::runtime::AnyClass::get(c"CAMediaTimingFunction") {
+            let name = NSString::from_str("easeOut");
+            let curve: *mut AnyObject = msg_send![timing, functionWithName: &*name];
+            let _: () = msg_send![current, setTimingFunction: curve];
+        }
+        let animator: *mut AnyObject = msg_send![w, animator];
+        let _: () = msg_send![animator, setAlphaValue: alpha];
+        if let Some(to) = to {
+            let _: () = msg_send![animator, setFrame: snap(to_ns(to)), display: true];
+        }
+        let _: () = msg_send![context, endGrouping];
+    }
+}
+
 pub fn window_rect(h: isize) -> Rect {
     window(h).map_or_else(Rect::default, |w| to_rect(unsafe { w.frame() }))
 }
