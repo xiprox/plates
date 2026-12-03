@@ -316,11 +316,11 @@ impl RackView {
         all
     }
 
-    /// Pins a session from the remote list, or takes a pinned one off the rack, and returns
-    /// whether it's pinned now.
+    /// Pins a session from the remote list, which keeps a visiting one, or takes a pinned one
+    /// off the rack, and returns whether it's pinned now.
     pub(crate) fn toggle_pin(&mut self, id: plates_core::TileId, cx: &mut Context<Self>) -> bool {
         let now = SystemTime::now();
-        let pinned = if self.rack.pin(id, now) {
+        let pinned = if self.rack.pin(id, now) || self.rack.keep(id) {
             true
         } else {
             self.rack.unpin(id, now);
@@ -330,14 +330,38 @@ impl RackView {
         pinned
     }
 
-    /// Opens a session from the remote list, which pins it, since opening one is working on
-    /// it (user, 2026-12-03).
+    /// Opens a session from the remote list. One you haven't pinned visits the rack while you're
+    /// on it, and goes back to the list once you open another session from Plates, unless you
+    /// pin it (user, 2026-12-03).
     pub(crate) fn open_listed(&mut self, id: plates_core::TileId, cx: &mut Context<Self>) {
         self.menu = None;
-        if self.rack.pin(id, SystemTime::now()) {
+        if self.rack.visit(id, SystemTime::now()) {
             self.after_change(cx);
         }
         self.open_tile(id, cx);
+    }
+
+    /// Keeps the visiting session on the rack, from its tile's menu.
+    pub(crate) fn keep_visit(&mut self, id: plates_core::TileId, cx: &mut Context<Self>) {
+        self.menu = None;
+        if self.rack.keep(id) {
+            self.after_change(cx);
+        }
+    }
+
+    // Opening another session from Plates sends a visiting one back to the remote list.
+    pub(crate) fn leave_visit(
+        &mut self,
+        opening: Option<plates_core::TileId>,
+        cx: &mut Context<Self>,
+    ) {
+        let visiting = self.rack.visiting();
+        if visiting.is_some()
+            && visiting != opening
+            && self.rack.end_visit(SystemTime::now()).is_some()
+        {
+            self.after_change(cx);
+        }
     }
 
     fn peer_name(&self, peer: &str) -> String {

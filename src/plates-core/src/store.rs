@@ -215,9 +215,11 @@ pub fn save_sessions(rack: &Rack, path: &Path) -> io::Result<()> {
     // A remote session you haven't pinned is saved too, so the remote badge counts it while the
     // link opens again.
     let unpinned = rack.all_unpinned().map(|t| (t, false, false));
+    // A session visiting the rack is saved as one you haven't pinned, so it waits in the remote
+    // list after Plates starts again.
     let sessions = rack
         .session_tiles()
-        .map(|(t, dismissed)| (t, dismissed, true))
+        .map(|(t, dismissed)| (t, dismissed, rack.visiting() != Some(t.id)))
         .chain(unpinned)
         .filter_map(|(tile, dismissed, pinned)| {
             let s = tile.session()?;

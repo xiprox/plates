@@ -1,5 +1,5 @@
-Measured on macOS 27.2.1, 2026-12-03, from `plates showcase --capture` with a temporary hook,
-on a display at 2x scale. Positions are in physical pixels.
+Measured on macOS 27.2.1, 2026-12-03, from `plates showcase --capture`, with a temporary
+change that printed the window's rectangle every 20ms, on a display at 2x scale. Positions are in physical pixels.
 
 The rack's menu, opened 6px (12 physical pixels) above where it settles, with
 `native::animate` taking it to its place and to full opacity over 140ms. The top edge of

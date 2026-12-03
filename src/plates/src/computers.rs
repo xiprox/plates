@@ -14,15 +14,15 @@ use crate::{
     menu::clock,
     motion::Rect,
     native,
-    popup::{self, Fade, GROW, OPEN},
+    popup::{self, Fade, GROW},
     rack_view::RackView,
     view::{
-        AMBER, GREEN, MUTED, PAIR_BG, PAIR_BUTTON, PAIR_BUTTON_HOVER, PAIR_BUTTON_TEXT, PAIR_TEXT,
-        TEXT, TEXT2, TILE,
+        AMBER, BUTTON, BUTTON_HOVER, GREEN, MUTED, PAIR_BG, PAIR_BUTTON, PAIR_BUTTON_HOVER,
+        PAIR_BUTTON_TEXT, PAIR_TEXT, TEXT, TEXT2, TILE, button_face, face,
     },
 };
 
-/// How long the Pair a computer page says "Still looking" before it says whether it found any.
+/// How long the Pair a computer page shows its looking row before it says whether it found any.
 const LOOKING: Duration = Duration::from_secs(10);
 
 /// How long a note under the pairing buttons stays, such as why a pairing ended.
@@ -60,7 +60,7 @@ pub struct Computers {
     pub counts: HashMap<String, usize>,
     /// The unpaired copies of Plates on this network, by endpoint ID, with their names.
     pub nearby: Vec<(String, String)>,
-    /// When the Pair a computer page began looking, for "Still looking".
+    /// When the Pair a computer page began looking, for its looking row.
     pub looking_since: Option<Instant>,
     /// The pairing this computer started: the other computer's endpoint ID and the code to type
     /// there.
@@ -120,6 +120,11 @@ pub struct ComputersView {
     ease: (f32, f32, Instant),
     /// The height the window was last given.
     applied: f32,
+    /// Physical pixels per logical pixel, as the rack gave the page its rectangle.
+    scale: f64,
+    /// What the page showed as it began to close, which it keeps showing while it fades, since the
+    /// rack stops looking for computers and clears what it found as the page closes.
+    frozen: Option<Computers>,
     fade: Fade,
     /// When you last went from one page to the other, and which way: 1 into Pair a computer, and
     /// -1 back out of it.
@@ -145,24 +150,14 @@ impl ComputersView {
         let hwnd = native::hwnd_of(window);
         let done = state.read(cx).done;
         cx.observe(&state, |_, _, cx| cx.notify()).detach();
-        let fade = Fade::new(hwnd);
+        // The rack's scale, from the rectangle it gave the page, which the page's height follows,
+        // since GPUI could give the page's window another monitor's scale.
         let scale = (bounds.bottom - bounds.top) / f64::from(height);
         let start = Rect {
             bottom: bounds.top + f64::from(from) * scale,
             ..bounds
         };
-        cx.spawn(async move |_, cx| {
-            native::take_over(hwnd);
-            native::set_bounds(hwnd, start);
-            if cfg!(target_os = "macos") {
-                Fade::reveal(hwnd, None);
-            } else {
-                native::set_shadow(hwnd, false);
-                cx.background_executor().timer(OPEN).await;
-                native::set_shadow(hwnd, true);
-            }
-        })
-        .detach();
+        let fade = Fade::open(hwnd, start, None, cx);
         ComputersView {
             rack,
             state,
@@ -170,6 +165,8 @@ impl ComputersView {
             hwnd,
             armed: false,
             bounds,
+            scale,
+            frozen: None,
             ease: (from, height, Instant::now()),
             applied: from,
             fade,
@@ -191,6 +188,7 @@ impl ComputersView {
     }
 
     fn close(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.frozen = Some(self.state.read(cx).clone());
         self.rack
             .update(cx, |rack, cx| rack.computers_closed(cx))
             .ok();
@@ -320,36 +318,14 @@ impl Block {
 }
 
 fn button(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
-    styled_button(id, label, 0x2A2B2F, 0x34363C, 0xD8D8DC)
+    button_face(label).id(id).hover(|s| s.bg(rgb(BUTTON_HOVER)))
 }
 
 // The buttons inside a pairing's blue box, in its blue-gray.
 fn pair_button(id: impl Into<ElementId>, label: &'static str) -> Stateful<Div> {
-    styled_button(id, label, PAIR_BUTTON, PAIR_BUTTON_HOVER, PAIR_BUTTON_TEXT)
-}
-
-fn styled_button(
-    id: impl Into<ElementId>,
-    label: impl Into<SharedString>,
-    bg: u32,
-    hover: u32,
-    color: u32,
-) -> Stateful<Div> {
-    let label: SharedString = label.into();
-    let label = (!label.is_empty()).then_some(label);
-    div()
+    face(label, PAIR_BUTTON, PAIR_BUTTON_TEXT)
         .id(id)
-        .flex_none()
-        .h(px(22.))
-        .px(px(8.))
-        .flex()
-        .items_center()
-        .rounded(px(6.))
-        .bg(rgb(bg))
-        .hover(move |s| s.bg(rgb(hover)))
-        .text_size(px(11.5))
-        .text_color(rgb(color))
-        .children(label)
+        .hover(|s| s.bg(rgb(PAIR_BUTTON_HOVER)))
 }
 
 fn icon(path: &'static str, color: u32) -> Svg {
@@ -402,8 +378,8 @@ impl ComputersView {
                         .items_center()
                         .justify_center()
                         .rounded(px(6.))
-                        .bg(rgb(0x2A2B2F))
-                        .hover(|s| s.bg(rgb(0x34363C)))
+                        .bg(rgb(BUTTON))
+                        .hover(|s| s.bg(rgb(BUTTON_HOVER)))
                         .child(icon("plates/chevron-left.svg", TEXT2).size(px(14.)))
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.go(Page::List);
@@ -733,9 +709,7 @@ impl ComputersView {
                                     .gap(px(5.))
                                     .text_size(px(11.))
                                     .text_color(rgb(MUTED))
-                                    .children(
-                                        dot.map(|c| div().size(px(6.)).rounded_full().bg(rgb(c))),
-                                    )
+                                    .children(dot.map(crate::view::dot))
                                     .child(status),
                             ),
                     ),
@@ -811,7 +785,10 @@ impl Render for ComputersView {
 
         // The view can't hold the state across the calls below, which take `cx`, so it draws a
         // copy, which holds a few dozen small fields.
-        let state = self.state.read(cx).clone();
+        let state = match &self.frozen {
+            Some(state) => state.clone(),
+            None => self.state.read(cx).clone(),
+        };
         if state.done != self.done {
             self.done = state.done;
             self.go(Page::List);
@@ -827,7 +804,7 @@ impl Render for ComputersView {
         let now = self.height_now();
         if (now - self.applied).abs() > 0.1 {
             self.applied = now;
-            let bottom = self.bounds.top + f64::from(now) * native::scale(window);
+            let bottom = self.bounds.top + f64::from(now) * self.scale;
             let r = Rect {
                 bottom,
                 ..self.bounds
@@ -839,10 +816,13 @@ impl Render for ComputersView {
                 .spawn(async move { native::set_bounds(hwnd, r) })
                 .detach();
         }
+        // On macOS the content slides without fading, since a fade GPUI draws there once stopped
+        // partway and left a menu see-through (record/areas/rack/log.md, 2026-11-24).
         let (shift, shown) = match self.slid {
             Some((at, toward)) => {
                 let k = popup::eased(at, SLIDE);
-                (toward * SLIDE_BY * (1. - k), k)
+                let shown = if cfg!(target_os = "macos") { 1. } else { k };
+                (toward * SLIDE_BY * (1. - k), shown)
             }
             None => (0., 1.),
         };

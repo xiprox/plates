@@ -300,9 +300,8 @@ pub struct RackView {
     /// The remote tile whose computer chip the pointer is on, which shows the computer's name in
     /// place of the title.
     pub(crate) chip_open: Option<TileId>,
-    /// The tile whose computer chip last started to widen or narrow, whether it's widening, and
-    /// when it started.
-    pub(crate) chip_moved: Option<(TileId, bool, Instant)>,
+    /// The computer chip that last started to widen or narrow, and how.
+    pub(crate) chip_moved: Option<crate::view::ChipMove>,
     /// The request a pairing started on another computer, while it's open.
     pub(crate) request: Option<plates_link::Request>,
     /// The request tile at the rack's top, which grows in and shrinks out.
@@ -1431,6 +1430,7 @@ impl RackView {
     /// the session in the app does, opens the session there, and clears time-up. The tile's card
     /// waits for the pointer to leave the tile before it can open again.
     pub(crate) fn open_tile(&mut self, id: TileId, cx: &mut Context<Self>) {
+        self.leave_visit(Some(id), cx);
         self.opened = Some(id);
         if self.rest.is_some_and(|(resting, _)| resting == id) {
             self.rest = None;
@@ -1476,6 +1476,7 @@ impl RackView {
     /// tile or the hotkey, or with `id`'s folder chosen for it, from a session tile's menu, so the
     /// new session starts in that session's folder (user, 2026-12-01).
     pub(crate) fn new_session(&mut self, id: Option<TileId>, cx: &mut Context<Self>) {
+        self.leave_visit(None, cx);
         let folder = id
             .and_then(|id| self.rack.tile(id))
             .and_then(|t| t.session())
@@ -1629,6 +1630,7 @@ impl RackView {
                     _ => None,
                 };
                 let take_off = match s.state {
+                    _ if self.rack.visiting() == Some(id) => TakeOff::Visit,
                     _ if s.remote.is_some() => TakeOff::Unpin,
                     SessionState::Ended => TakeOff::Clear,
                     _ => TakeOff::Dismiss,
@@ -2191,9 +2193,16 @@ impl RackView {
     /// Takes a tile off the rack, from its menu or a swipe, with an Undo for your own tile and a
     /// dismissed session.
     pub(crate) fn take_off(&mut self, id: TileId, cx: &mut Context<Self>) {
+        // A visiting session goes back to the remote list with no Undo, since the list opens it
+        // again in one click.
+        let visiting = self.rack.visiting() == Some(id);
         let Some(removed) = self.rack.remove(id, SystemTime::now()) else {
             return;
         };
+        if visiting {
+            self.after_change(cx);
+            return;
+        }
         // Your own tile and a dismissed session go to the archive and can come back with Undo, and
         // an ended session's tile, which has nothing left to show, goes without one, unless a
         // sub-session that went with it can come back.

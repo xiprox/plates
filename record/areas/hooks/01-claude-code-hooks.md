@@ -209,17 +209,17 @@ It shows you the exact change, backs the file up beside itself, and writes the c
 The "Claude Code" row in the rack's menu on its grip band, and "Connect to Claude Code" in the menu of Plates' icon in the tray or the menu bar, make the same change (user, 2026-11-24).
 The rack's row says where the connection stands rather than naming the change, since "Connect to Claude Code" with a check mark read as an action still to do (user, 2026-12-03):
 
-- While Claude Code's settings hold every hook this copy of Plates writes, and none other of Plates', and register this copy's task server, the row says "Connected" after a green dot, and the tray's item is checked.
-  With the pointer on the row, "Connected" gives way to "Disconnect…".
-- While the settings hold none of Plates' hooks, or Plates can't read them, the row ends in a Connect button.
-- While the settings hold Plates' hooks or task server but not as this copy writes them, as after Plates moved or once a newer Plates listens to another event, the row ends in a dot in the your-turn color and an Update button, and the tray's item reads "Connect to Claude Code (update needed)", still checked.
+- The row says "Connected" after a green dot, and the tray's item is checked, while Claude Code's settings hold every hook this copy of Plates writes, none other of Plates', and this copy's task server.
+  With the pointer on the row, the dot and "Connected" give way to "Disconnect…".
+- The row ends in a Connect button while the settings hold none of Plates' hooks, or Plates can't read them.
+- The row ends in a dot in the your-turn color and an Update button, and the tray's item reads "Connect to Claude Code (update needed)", still checked, while the settings hold Plates' hooks or task server but not as this copy writes them, as after Plates moved or once a newer Plates listens to another event.
   A 6px dot in the your-turn color sits on the grip's top-right corner meanwhile, so an update that leaves the connection behind says so without your opening the menu.
   While an update is ready too, the grip shows only the teal dot [01-updates](../build/01-updates.md#what-the-rack-shows) describes (user, 2026-11-27).
 - Clicking the row or the item opens a dialog that says what changes and asks first, in place of the install's question: Connect, Update, or Disconnect beside Cancel on macOS, and OK and Cancel on Windows.
 - The rack reads the settings every 5s, so the row and the item also follow a change `plates hooks install` makes, the row even while the menu is open.
 
 Plates opened from Finder or at login may not have the folder `claude` is in on its `PATH`, so it runs the first `claude` it finds on `PATH`, then in `~/.local/bin`, then on macOS, where an interactive login shell finds it ([hooks log](log.md#2026-11-24-on-macos-a-login-shell-started-from-a-bare-path-didnt-find-claude-and-an-interactive-login-shell-did)).
-If it finds none, Plates still connects the hooks, the dialog that follows lists the `claude` command left to run, and the item reads "update needed" until it runs.
+If it finds none, Plates still connects the hooks, the dialog that follows lists the `claude` command left to run, and until it runs, the rack's row shows its Update button and the tray's item reads "update needed".
 
 On Windows, uninstalling Plates disconnects it first, from Velopack's uninstall hook, which Velopack runs only on Windows (read in velopack 1.2.161, `src/app.rs`, `on_before_uninstall_fast_callback`).
 On macOS, moving Plates to the Trash runs nothing of Plates', so its hooks stay in Claude Code's settings until you disconnect.

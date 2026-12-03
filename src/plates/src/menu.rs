@@ -13,12 +13,12 @@ use plates_core::{
 use crate::{
     motion::Rect,
     native,
-    popup::{self, Fade, OPEN},
+    popup::{Fade, OPEN, Steps},
     rack_view::RackView,
     updates::{State, Updates},
     view::{
-        AMBER, APPROVAL_TEXT, BLUE, BORDER, GREEN, MUTED, TEAL, TEXT, TEXT2, TILE, WORKING_TEXT,
-        YOUR_TURN_TEXT, marker, white,
+        AMBER, APPROVAL_TEXT, BLUE, BORDER, BUTTON_HOVER, GREEN, MUTED, TEAL, TEXT, TEXT2, TILE,
+        WORKING_TEXT, YOUR_TURN_TEXT, button_face, dot, marker, white,
     },
 };
 
@@ -32,7 +32,8 @@ const LIST_W: f32 = 260.;
 pub(crate) const RACK_MENU_W: f32 = 284.;
 
 /// The rack's menu's height: a 1px border and a 6px pad top and bottom, five 32px rows, and two
-/// 11px separators. The Paired computers page grows out of it.
+/// 11px separators. The Paired computers page grows out of it. When you add a row or a separator
+/// to `rack_items`, change this too.
 pub(crate) const RACK_MENU_H: f32 = 196.;
 
 /// The width of the list of your computers' sessions, which shows each one's summary line.
@@ -87,6 +88,9 @@ pub enum TakeOff {
     Remove,
     /// Takes a pinned session of another computer off the rack, back to the remote list.
     Unpin,
+    /// Sends a session of another computer that's visiting the rack back to the remote list, and
+    /// puts a row that pins it above.
+    Visit,
 }
 
 impl TakeOff {
@@ -106,8 +110,10 @@ impl MenuKind {
             MenuKind::Rack { .. } => RACK_MENU_H,
             // A 6px pad top and bottom, a 32px row each, and a 1px border.
             MenuKind::Tile(_, read, take_off, here) => {
-                let rows =
-                    1 + usize::from(read.is_some()) + usize::from(take_off.on_session() && here);
+                let rows = 1
+                    + usize::from(read.is_some())
+                    + usize::from(take_off.on_session() && here)
+                    + usize::from(take_off == TakeOff::Visit);
                 14. + 32. * rows as f32
             }
             // A 6px pad top and bottom, a 23px heading, a 32px row per tile, and a 1px border.
@@ -158,12 +164,10 @@ pub struct MenuView {
     /// opened it doesn't close it.
     armed: bool,
     fade: Fade,
-    /// Where the menu starts, `popup::DROP` short of where it settles, and where it settles, in
-    /// physical pixels, and whether it has settled there, for Windows, where the menu moves
-    /// itself frame by frame.
-    from: Rect,
+    /// Where the menu settles, in physical pixels, and on Windows, its move there from
+    /// `popup::DROP` short of it, a step each frame until it's there.
     to: Rect,
-    settled: bool,
+    steps: Option<Steps>,
     /// The snoozed or archived tiles as they stood when the rack opened the list of them, with
     /// when each archived one was removed. The menu can't read the rack while drawing, since GPUI
     /// draws a new window once before open_window returns, and the rack is still handling the
@@ -192,32 +196,18 @@ impl MenuView {
     ) -> Self {
         let hwnd = native::hwnd_of(window);
         cx.observe(&updates, |_, _, cx| cx.notify()).detach();
-        let fade = Fade::new(hwnd);
         // The menu fades in as it moves the last few pixels to where it settles, away from what
-        // opened it (user, 2026-12-03). On Windows, DWM draws the shadow at full strength around
-        // the whole window, so it waits for the fade to finish rather than outline a menu that
-        // isn't there yet.
-        cx.spawn(async move |_, cx| {
-            native::take_over(hwnd);
-            native::set_bounds(hwnd, from);
-            if cfg!(target_os = "macos") {
-                Fade::reveal(hwnd, Some(to));
-            } else {
-                native::set_shadow(hwnd, false);
-                cx.background_executor().timer(OPEN).await;
-                native::set_shadow(hwnd, true);
-            }
-        })
-        .detach();
+        // opened it (user, 2026-12-03): macOS moves it, and on Windows it moves itself.
+        let fade = Fade::open(hwnd, from, Some(to), cx);
+        let steps = (!cfg!(target_os = "macos")).then(|| Steps::new(hwnd, from, OPEN));
         MenuView {
             rack,
             kind,
             hwnd,
             armed: false,
             fade,
-            from,
             to,
-            settled: cfg!(target_os = "macos"),
+            steps,
             listed,
             updates,
             pinned,
@@ -543,8 +533,13 @@ impl MenuView {
                     if !native::set_start_at_login(!*login) {
                         eprintln!("Couldn't change whether Plates starts at login.");
                     }
-                    *login = native::starts_at_login();
-                    this.login_moved = Some(Instant::now());
+                    let now = native::starts_at_login();
+                    // The knob slides only when the setting changed, so a change that failed
+                    // doesn't look like one that went through and came back.
+                    if *login != now {
+                        *login = now;
+                        this.login_moved = Some(Instant::now());
+                    }
                     this.rack.update(cx, |rack, _| rack.login_changed()).ok();
                     cx.notify();
                 }))
@@ -716,8 +711,20 @@ impl MenuView {
                     .into_any_element(),
             );
         }
+        if take_off == TakeOff::Visit {
+            items.push(
+                Self::row("pin", "Pin")
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.rack
+                            .update(cx, |rack, cx| rack.keep_visit(tile, cx))
+                            .ok();
+                        this.close(window, cx);
+                    }))
+                    .into_any_element(),
+            );
+        }
         let label = match take_off {
-            TakeOff::Dismiss => "Dismiss",
+            TakeOff::Dismiss | TakeOff::Visit => "Dismiss",
             TakeOff::Clear => "Clear",
             TakeOff::Remove => "Remove",
             TakeOff::Unpin => "Unpin",
@@ -924,16 +931,10 @@ impl Render for MenuView {
             self.close(window, cx);
         }
         window.request_animation_frame();
-        if !self.settled {
-            let k = f64::from(popup::eased(self.fade.opened(), OPEN));
-            let r = popup::between(self.from, self.to, k);
-            let hwnd = self.hwnd;
-            // GPUI can't take the WM_MOVE a SetWindowPos sends while it draws, as
-            // RackView::place says, so the move waits for a task.
-            cx.foreground_executor()
-                .spawn(async move { native::set_bounds(hwnd, r) })
-                .detach();
-            self.settled = k >= 1.;
+        if let Some(steps) = &mut self.steps
+            && steps.step(self.to, cx)
+        {
+            self.steps = None;
         }
 
         let items = match self.kind {
@@ -988,25 +989,10 @@ fn separator() -> AnyElement {
         .into_any_element()
 }
 
-fn dot(color: u32) -> Div {
-    div().flex_none().size(px(6.)).rounded_full().bg(rgb(color))
-}
-
 // A button at the end of a menu row, which says what clicking the row does. The row's own hover
 // color is the button's resting one, so the button lightens with the row to stay visible.
 fn row_button(label: &'static str, row: SharedString) -> Div {
-    div()
-        .flex_none()
-        .h(px(22.))
-        .px(px(8.))
-        .flex()
-        .items_center()
-        .rounded(px(6.))
-        .bg(rgb(0x2A2B2F))
-        .group_hover(row, |s| s.bg(rgb(0x3A3C42)))
-        .text_size(px(11.5))
-        .text_color(rgb(0xD8D8DC))
-        .child(label)
+    button_face(label).group_hover(row, |s| s.bg(rgb(BUTTON_HOVER)))
 }
 
 // The line a listed session shows under its title, in its tile's colors.

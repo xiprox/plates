@@ -92,40 +92,97 @@ fn grown(row: AnyElement, full: f32, factor: f32) -> AnyElement {
 const CHIP_OPEN: Duration = Duration::from_millis(160);
 const CHIP_CLOSE: Duration = Duration::from_millis(120);
 
-// The width of a computer's name in the chip, 11.5px Inter Medium, from the font's advances, which
-// leave out kerning, so it can be a pixel or so off the drawn width.
-fn chip_name_width(name: &str, cx: &App) -> f32 {
-    let text = cx.text_system();
-    let id = text.resolve_font(&Font {
-        weight: FontWeight::MEDIUM,
-        ..font("Inter")
-    });
-    name.chars()
-        .map(|c| {
-            text.advance(id, px(11.5), c)
-                .map_or(0., |s| f32::from(s.width))
-        })
-        .sum()
+/// The computer's name in a remote tile's chip: 11.5px Inter Medium, which `chip_name_width`
+/// measures and the chip draws.
+const CHIP_NAME_SIZE: f32 = 11.5;
+const CHIP_NAME_WEIGHT: FontWeight = FontWeight::MEDIUM;
+
+/// A computer chip's move: which tile's, whether it's widening or narrowing, when it started, how
+/// far open it was then, and the width of the computer's name it widens to show.
+#[derive(Clone, Copy)]
+pub(crate) struct ChipMove {
+    tile: plates_core::TileId,
+    widening: bool,
+    at: Instant,
+    from: f32,
+    name_w: f32,
+}
+
+// The width of a computer's name in the chip, shaped as GPUI draws it, with kerning and any
+// fallback font a character needs.
+fn chip_name_width(name: &str, window: &Window) -> f32 {
+    let run = TextRun {
+        len: name.len(),
+        font: Font {
+            weight: CHIP_NAME_WEIGHT,
+            ..font("Inter")
+        },
+        color: black(),
+        background_color: None,
+        underline: None,
+        strikethrough: None,
+    };
+    let line =
+        window
+            .text_system()
+            .shape_line(name.to_string().into(), px(CHIP_NAME_SIZE), &[run], None);
+    f32::from(line.width())
 }
 
 impl RackView {
-    // How far open a tile's computer chip is, from 0 shut to 1 showing its computer's name.
+    // How far open a tile's computer chip is, from 0 shut to 1 showing its computer's name. A chip
+    // that turns back partway goes back from where it was, in its share of the time.
     fn chip_shown(&self, id: plates_core::TileId) -> f32 {
-        let open = self.chip_open == Some(id);
-        let Some((_, opening, at)) = self.chip_moved.filter(|(tile, ..)| *tile == id) else {
-            return if open { 1. } else { 0. };
+        let Some(m) = self.chip_moved.filter(|m| m.tile == id) else {
+            return if self.chip_open == Some(id) { 1. } else { 0. };
         };
-        let length = if opening { CHIP_OPEN } else { CHIP_CLOSE };
-        let t = (at.elapsed().as_secs_f32() / length.as_secs_f32()).min(1.);
-        let k = 1. - (1. - t).powi(3);
-        if opening { k } else { 1. - k }
+        let (to, length) = if m.widening {
+            (1., CHIP_OPEN)
+        } else {
+            (0., CHIP_CLOSE)
+        };
+        let share = length.mul_f32((to - m.from).abs().max(0.01));
+        let k = crate::rows::ease_out(crate::rows::progress(Instant::now(), m.at, share));
+        m.from + (to - m.from) * k
     }
 
     fn chip_animating(&self) -> bool {
-        self.chip_moved.is_some_and(|(_, opening, at)| {
-            at.elapsed() < if opening { CHIP_OPEN } else { CHIP_CLOSE }
-        })
+        self.chip_moved
+            .is_some_and(|m| m.at.elapsed() < if m.widening { CHIP_OPEN } else { CHIP_CLOSE })
     }
+}
+
+/// A button's face at rest and under the pointer, and its label's color.
+pub(crate) const BUTTON: u32 = 0x2A2B2F;
+pub(crate) const BUTTON_HOVER: u32 = 0x34363C;
+const BUTTON_TEXT: u32 = 0xD8D8DC;
+
+/// A button's face, 22px tall with its label in 11.5px, in `bg` and `color`, as the Paired
+/// computers page and the ends of menu rows draw one. The caller says what lights it up under the
+/// pointer.
+pub(crate) fn face(label: impl Into<SharedString>, bg: u32, color: u32) -> Div {
+    let label: SharedString = label.into();
+    div()
+        .flex_none()
+        .h(px(22.))
+        .px(px(8.))
+        .flex()
+        .items_center()
+        .rounded(px(6.))
+        .bg(rgb(bg))
+        .text_size(px(11.5))
+        .text_color(rgb(color))
+        .children((!label.is_empty()).then_some(label))
+}
+
+/// A button's face in the plain gray most buttons take.
+pub(crate) fn button_face(label: impl Into<SharedString>) -> Div {
+    face(label, BUTTON, BUTTON_TEXT)
+}
+
+/// A 6px dot in `color`, as a paired computer's card shows beside "Direct".
+pub(crate) fn dot(color: u32) -> Div {
+    div().flex_none().size(px(6.)).rounded_full().bg(rgb(color))
 }
 
 /// A switch's track while it's on, and while it's off.
@@ -139,10 +196,7 @@ pub(crate) const SWITCH_SLIDE: Duration = Duration::from_millis(140);
 /// `moved` is when it last flipped: for `SWITCH_SLIDE` after that, the knob slides from the other
 /// end, so the view that draws it has to draw every frame until then.
 pub(crate) fn switch(on: bool, moved: Option<Instant>) -> Div {
-    let t = moved.map_or(1., |at| {
-        (at.elapsed().as_secs_f32() / SWITCH_SLIDE.as_secs_f32()).min(1.)
-    });
-    let k = 1. - (1. - t).powi(3);
+    let k = moved.map_or(1., |at| crate::popup::eased(at, SWITCH_SLIDE));
     // The knob's left edge, 2px in from whichever end it's at.
     let (from, to) = if on { (2., 13.) } else { (13., 2.) };
     div()
@@ -781,7 +835,11 @@ impl RackView {
             let spots = self.spots.clone();
             // Shut, the chip is its 12px screen and 4px either side. Open, it adds a 5px gap, the
             // name, and 3px after it.
-            let open_w = (chip_name_width(&r.name, cx) + 8.).ceil();
+            let open_w = self
+                .chip_moved
+                .filter(|m| m.tile == id)
+                .map_or(0., |m| (m.name_w + 8.).ceil());
+            let name = r.name.clone();
             div()
                 .id(("computer-chip", id.0))
                 .flex_none()
@@ -805,21 +863,28 @@ impl RackView {
                     div()
                         .flex_none()
                         .pr(px(3.))
-                        .text_size(px(11.5))
-                        .font_weight(FontWeight::MEDIUM)
+                        .text_size(px(CHIP_NAME_SIZE))
+                        .font_weight(CHIP_NAME_WEIGHT)
                         .text_color(rgb(PAIR_TEXT))
                         .whitespace_nowrap()
                         .child(r.name.clone())
                 }))
-                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                .on_hover(cx.listener(move |this, hovered: &bool, window, cx| {
                     let was = this.chip_open;
+                    let from = this.chip_shown(id);
                     this.chip_open = match (*hovered, this.chip_open) {
                         (true, _) => Some(id),
                         (false, Some(open)) if open == id => None,
                         (false, other) => other,
                     };
                     if this.chip_open != was {
-                        this.chip_moved = Some((id, this.chip_open == Some(id), Instant::now()));
+                        this.chip_moved = Some(ChipMove {
+                            tile: id,
+                            widening: this.chip_open == Some(id),
+                            at: Instant::now(),
+                            from,
+                            name_w: chip_name_width(&name, window),
+                        });
                         cx.notify();
                     }
                 }))

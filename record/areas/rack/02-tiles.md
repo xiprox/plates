@@ -90,7 +90,7 @@ On every tile, the marker on the left is its status, and the timer slot on the r
 
 ## The hover card
 
-Resting the pointer on a session tile's text for 400ms opens its hover card: a popup window 360px wide that grows out of the tile over the rack, like the menus in [01-window](01-window.md#launching-and-quitting), and shows what the tile cuts short (user, 2026-11-15).
+Resting the pointer on a session tile's text for 400ms opens its hover card: a popup window of its own, as each menu in [01-window](01-window.md#menus) is, 360px wide, which grows out of the tile over the rack and shows what the tile cuts short (user, 2026-11-15).
 
 - Each move of the pointer starts the wait again, so a pointer crossing the rack opens no card.
   The timer slot sits beside the tile's text, so a pointer on its way to it, or resting on it, opens none either.

@@ -158,9 +158,11 @@ pub fn set_alpha(h: isize, alpha: f64) {
 }
 
 /// Has macOS take a window to `alpha`, and to `to` if one is given, over `secs`, easing out.
-/// The window server runs the animation, so it finishes even when GPUI stops drawing the window's
-/// frames partway, which left a menu that GPUI faded see-through
-/// (record/areas/rack/log.md, 2026-11-24). Windows has no counterpart here, as `set_alpha` says.
+/// The window server runs the animation, rather than GPUI, which once stopped drawing a menu's
+/// frames partway through a fade it drew and left the menu see-through. The window server moved a
+/// menu into place this way, and that it runs the alpha too, and finishes if GPUI stops drawing,
+/// is unverified until someone watches a menu open (record/areas/rack/log.md, 2026-12-03).
+/// Windows has no counterpart here, as `set_alpha` says.
 pub fn animate(h: isize, to: Option<Rect>, alpha: f64, secs: f64) {
     let Some(w) = window(h) else {
         return;

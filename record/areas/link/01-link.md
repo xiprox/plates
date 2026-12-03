@@ -13,7 +13,7 @@ Decides:     What a remote tile shows and does, the remote badge and list, pinni
 ```
 
 Each copy of Plates sends its sessions to the copies on the computers you paired it with, over the iroh link [decision 005](../../decisions/005-share-sessions-between-computers.md) chose, and each rack counts the ones you haven't pinned in a badge in its grip band, which opens a list you pin sessions from.
-In this document, a remote session is one that runs on another computer, the remote badge is the grip band's badge for remote sessions, the remote list is the list it opens, and a remote tile is the tile of a remote session you pinned to this computer's rack.
+In this document, a remote session is one that runs on another computer, the remote badge is the grip band's badge for remote sessions, the remote list is the list it opens, and a remote tile is the tile of a remote session on this computer's rack, pinned or visiting.
 Clicking a remote tile opens the session in this computer's Claude desktop app through Remote Control (measured on Windows, unverified on macOS, as [Remote tiles](#remote-tiles) says), and the rest of what you do to the tile, such as pinning it or setting its timer, stays on this computer (user, 2026-12-02 and 2026-12-03).
 You pair two computers by clicking Pair on one and typing the 4-digit code it shows on the other (user, 2026-12-03).
 The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC, and the images in [mockups/](mockups/) draw each screen.
@@ -36,7 +36,11 @@ The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC
   Under the heading of a computer that can't be reached, a second line says since when, such as "Unreachable since 14:02", and its rows dim as [Unreachable computers](#unreachable-computers) says.
 - Each row has the session's marker, title, summary line, and a pin, which is blue for a session pinned to the rack.
   The pin puts the session on the rack, or takes a pinned one off, and leaves the list open.
-  Clicking a row closes the list, pins the session, and opens it as clicking a remote tile does, since opening a session is working on it (user, 2026-12-03).
+  Clicking a row closes the list and opens the session as clicking a remote tile does.
+- A session you open from the list without pinning it visits the rack: its tile goes where a pinned one's would, and stays only until you open another session from Plates, by a tile, a row in the remote list, or New session (user, 2026-12-03).
+  Then it goes back to the remote list.
+  Plates can't see which session you open in the Claude desktop app itself, so opening another session there leaves the visiting tile on the rack.
+  The list's pin, or "Pin" in the visiting tile's menu, keeps it as a pinned one.
 - A remote tile goes in the place [01-core](../core/01-core.md#tiles) gives a new session's tile, with the summary line, timer, tone, hover card, pull request chip, and task list [02-tiles](../rack/02-tiles.md) gives a local session's tile.
   A session you pin starts with no timer, since a timer that ran while it was off the rack would ring the moment you pinned it.
 - A remote tile's marker is a diamond with rounded corners where a local session's tile has a dot, in the dot's colors, filled where the dot is filled and outlined where it's a ring (user, 2026-12-03).
@@ -55,6 +59,7 @@ The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC
   Whether the Mac's app opens one of the PC's sessions is unverified until a click on the Mac, on the tile of one of the PC's sessions, settles it.
   Clicking the tile of a remote session that has no Remote Control ID, such as one in a terminal, does nothing, as clicking the tile of a local session the app doesn't keep does ([01-claude-code-hooks](../hooks/01-claude-code-hooks.md#opening-a-session)).
 - A remote tile's menu has a local session tile's rows with two changes: it has no "New session here", since the session's folder is on the other computer, and its last row is "Unpin" where a local session's is "Dismiss".
+  A visiting tile's menu has "Pin" and then "Dismiss" there, and Dismiss sends it back to the remote list with no Undo, since the list opens it again in one click.
   The rack's New session, and the hotkey, start a session on this computer (user, 2026-12-03).
 - Unpin, or a swipe, takes the tile off the rack and back into the remote list, stops its timer, and leaves an Undo row that starts with "Unpinned", as Dismiss leaves one that starts with "Dismissed" (user, 2026-12-03).
 - Pinning, snoozing, setting a timer, and marking a turn read or unread change this computer's rack only, and each rack gives a remote tile a place of its own (user, 2026-12-02 and 2026-12-03).
@@ -75,7 +80,7 @@ The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC
 
 ![The Paired computers page with nothing paired, and with two computers paired](mockups/paired-computers.png)
 
-- The grip band's menu has a "Paired computers" row under Claude Code's, with how many computers are paired and a chevron ([01-window](../rack/01-window.md#launching-and-quitting)) (user, 2026-12-02 and 2026-12-03).
+- The grip band's menu has a "Paired computers" row under Claude Code's ([01-window](../rack/01-window.md#menus)) (user, 2026-12-02 and 2026-12-03).
   Clicking it opens the Paired computers page where the menu was, as wide as the menu, and the page fades in over 140ms as it grows out of the menu's rectangle to its own height over 180ms, while the menu fades out.
 - Under its title, "Paired computers", the page says "Open Plates on the other computer, then pair it here. Your own tiles stay on each computer." (user, 2026-12-03).
 - Under each paired computer's name, its card says how the link runs, and while its switch is on, how many of its sessions show here, such as "Direct · 1 session".
@@ -88,7 +93,7 @@ The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC
 - Unpair shrinks the card out with an Undo button, as dismissing a tile does ([02-tiles](../rack/02-tiles.md#session-tiles)), and once the Undo goes, this computer forgets the other and closes the link with code 403, which tells the other to forget this one (user, 2026-12-03).
   If you unpair Living room PC on the Mac while the PC can't be reached, the PC finds out when it next dials: the Mac closes that connection with code 403 too, and the PC drops the Mac from its Paired computers page.
 - "+ Pair", at the page's top right, opens the Pair a computer page, and that page's back button, a 24px button with a chevron at its title's left, returns to Paired computers (user, 2026-12-03).
-- Going from one page to the other slides the content in 8px from the side you went toward as it fades in over 160ms, and the window's height eases to the new page's over 180ms, as it does whenever what the page holds changes its height (user, 2026-12-03).
+- Opening Pair a computer slides its content in 8px from the right, and going back slides Paired computers' content in 8px from the left, each fading in over 160ms, while the window's height eases to the new page's over 180ms, as it does whenever what the page holds changes its height (user, 2026-12-03).
 - With nothing paired, the Paired computers page holds what the Pair a computer page holds, under its own title and subtitle (user, 2026-12-03).
 - Every action on the two pages and on the request tile is a button, so Cancel on the Mac and Decline on the PC, which both end a pairing, look alike.
 
@@ -97,10 +102,10 @@ The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC
 ![Pairing: the Mac shows a code, the PC's rack asks for it, and after a wrong code](mockups/pairing.png)
 
 The Pair a computer page lists, under the heading "ON THIS NETWORK", each unpaired copy of Plates that multicast DNS (mDNS) finds on the local network, by its computer's name, with a Pair button.
-Its headings are set as the menus' headings are, so they don't read as rows of what the page found (user, 2026-12-03).
+Its headings are 11px semibold capitals in the muted color, as the timer menu's "REMIND ME IN" is, so they don't read as rows of what the page found (user, 2026-12-03).
 Plates looks for as long as the page is open.
 For the page's first 10s, a dashed row under the list turns a spinner and says "Looking for Plates on this network…", or "Looking for more…" once Plates has found one.
-After that the row goes, or, if Plates found none, says "No other Plates found" beside a Look again button, which looks for another 10s.
+After that the row goes, or, if Plates found none, says "No other Plates found" beside a Look again button, which brings the looking row back for another 10s.
 Under "NOT ON THIS NETWORK", a box says "Copy this Mac's ID, then choose Paste an ID on the other computer." above the two buttons that pair a computer mDNS can't reach, as [Pairing by ID](#pairing-by-id) says.
 
 To pair the Mac with Living room PC:
@@ -182,7 +187,7 @@ To pair the Mac with Living room PC:
 ## Saving
 
 - In Plates' data folder, `link.key` holds the secret key, and `paired.json` holds each paired computer's endpoint ID, name, and "Show its sessions" switch.
-- Remote sessions go to `sessions.json` with the local ones, each with its computer's endpoint ID and `pinned`, true for a session you pinned, so after a restart the pinned ones keep their places and timers, and the remote badge counts the rest ([01-core](../core/01-core.md#saving)).
+- Remote sessions go to `sessions.json` with the local ones, each with its computer's endpoint ID and `pinned`, true for a session you pinned and false for one visiting, so after a restart the pinned ones keep their places and timers, and the remote badge counts the rest ([01-core](../core/01-core.md#saving)).
   Until their link opens, they show as unreachable since the time Plates started.
 - `settings.json` holds the relay as `relay`, which Plates reads when it starts, and you change by editing `settings.json` while Plates is closed ([decision 005](../../decisions/005-share-sessions-between-computers.md)):
   - Missing, the endpoint uses `presets::N0` as it comes, with n0's relays.

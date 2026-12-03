@@ -252,6 +252,9 @@ pub struct Rack {
     /// The list keys of sessions whose tiles went for good since the app last took them, so the
     /// app deletes their task lists.
     gone: Vec<String>,
+    /// The remote session you opened from the remote list without pinning it, which stays on the
+    /// rack only until you open another session from Plates (user, 2026-12-03).
+    visiting: Option<TileId>,
 }
 
 /// A dismissed session that leaves `hidden` for the rack leaves the archive with it.
@@ -1302,6 +1305,9 @@ impl Rack {
     /// pinned. A snoozed one counts as pinned, since the remote list shows its pin filled, so it
     /// leaves the snoozed tiles as a shown one leaves the rack.
     pub fn unpin(&mut self, id: TileId, now: SystemTime) -> bool {
+        if self.visiting == Some(id) {
+            self.visiting = None;
+        }
         let remote = |t: &Tile| t.id == id && t.session().is_some_and(|s| s.remote.is_some());
         if self.tiles.iter().any(remote) {
             return self.remove(id, now).is_some();
@@ -1311,6 +1317,43 @@ impl Rack {
         };
         let mut tile = self.hidden.remove(i);
         self.put_away(&mut tile, now);
+        true
+    }
+
+    /// Puts an unpinned session of another computer on the rack while you're on it, where `pin`
+    /// would, and sends the session that was visiting before back off the rack. Returns whether
+    /// the session came onto the rack, which a session you pinned already doesn't.
+    pub fn visit(&mut self, id: TileId, now: SystemTime) -> bool {
+        if self.visiting == Some(id) {
+            return false;
+        }
+        self.end_visit(now);
+        if !self.pin(id, now) {
+            return false;
+        }
+        self.visiting = Some(id);
+        true
+    }
+
+    /// Sends the visiting session back off the rack, as you open another session, and returns it
+    /// if it was still on the rack.
+    pub fn end_visit(&mut self, now: SystemTime) -> Option<TileId> {
+        let id = self.visiting.take()?;
+        self.unpin(id, now).then_some(id)
+    }
+
+    /// The session visiting the rack, if one is.
+    pub fn visiting(&self) -> Option<TileId> {
+        self.visiting
+    }
+
+    /// Keeps the visiting session on the rack as a pinned one, and returns whether it was
+    /// visiting.
+    pub fn keep(&mut self, id: TileId) -> bool {
+        if self.visiting != Some(id) {
+            return false;
+        }
+        self.visiting = None;
         true
     }
 
@@ -1325,7 +1368,7 @@ impl Rack {
             .iter()
             .chain(&self.hidden)
             .filter(|t| runs_on(t, computer))
-            .map(|t| (t, true))
+            .map(|t| (t, self.visiting != Some(t.id)))
             .chain(self.unpinned(computer).map(|t| (t, false)))
             .collect()
     }
@@ -1512,6 +1555,9 @@ impl Rack {
     /// off the rack until it needs you or you send it a new prompt. A session's sub-sessions,
     /// nested under its tile, go with it (user, 2026-11-17).
     pub fn remove(&mut self, id: TileId, now: SystemTime) -> Option<Removed> {
+        if self.visiting == Some(id) {
+            self.visiting = None;
+        }
         let index = self.tiles.iter().position(|t| t.id == id)?;
         let own = self.tiles[index].is_own();
         let index_in_group = self.tiles[..index]
@@ -3885,6 +3931,41 @@ mod tests {
         rack.restore(removed);
         assert_eq!(rack.tiles().len(), 1);
         assert_eq!(rack.unpinned("pc").count(), 0);
+    }
+
+    #[test]
+    fn a_visiting_session_leaves_when_you_visit_another_unless_you_keep_it() {
+        let mut rack = Rack::new();
+        let a = rack
+            .mirror("pc", "PC", shared("a", SessionState::Working, 1), at(1))
+            .unwrap();
+        let b = rack
+            .mirror("pc", "PC", shared("b", SessionState::Working, 1), at(1))
+            .unwrap();
+        assert!(rack.visit(a, at(2)));
+        assert_eq!(rack.tiles().len(), 1);
+        let listed = |rack: &Rack, id| {
+            rack.sessions_of("pc")
+                .iter()
+                .find(|(t, _)| t.id == id)
+                .map(|(_, pinned)| *pinned)
+        };
+        assert_eq!(
+            listed(&rack, a),
+            Some(false),
+            "a visiting session isn't pinned"
+        );
+        assert!(rack.visit(b, at(3)));
+        assert_eq!(rack.visiting(), Some(b));
+        assert_eq!(
+            rack.unpinned("pc").count(),
+            1,
+            "the first went back off the rack"
+        );
+        assert!(rack.keep(b));
+        assert_eq!(listed(&rack, b), Some(true));
+        assert_eq!(rack.end_visit(at(4)), None, "a kept session stays");
+        assert_eq!(rack.tiles().len(), 1);
     }
 
     #[test]

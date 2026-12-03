@@ -3,7 +3,7 @@
 ```text
 Purpose:     How an installed Plates finds a newer release, downloads it while it runs, and installs it when you click.
 Depends on:  decision 004 (../../decisions/004-plates-updates-itself.md), for why; releasing (releasing.md), for the
-             files a release holds; 01-window (../rack/01-window.md#launching-and-quitting), for the rack's menu;
+             files a release holds; 01-window (../rack/01-window.md#menus), for the rack's menu;
              02-tiles (../rack/02-tiles.md#colors-and-type), for the teal; 01-task-list (../tasks/01-task-list.md),
              for the task server each session runs.
 Decides:     When Plates looks for an update, what it downloads, what the grip and the rack's menu show, and what
@@ -39,7 +39,7 @@ Whether GitHub counts the `github.com` downloads against the same limit is unver
 While an update is ready, a 6px teal dot sits on the grip's top-right corner, telling you the rack's menu has news before you open it.
 It takes the place of the amber dot that says the connection to Claude Code needs an update ([01-claude-code-hooks](../hooks/01-claude-code-hooks.md#installing)), so the grip shows one dot at a time (user, 2026-11-27).
 
-The rack's menu, the one the grip opens ([01-window](../rack/01-window.md#launching-and-quitting)), has a row for updates above "Quit Plates".
+The rack's menu, the one the grip opens ([01-window](../rack/01-window.md#menus)), has a row for updates above "Quit Plates".
 Its words say where an update stands, and its right end shows the version that runs, such as "0.5.0":
 
 | Where it stands | The row reads | A click |
