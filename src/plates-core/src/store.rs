@@ -212,8 +212,8 @@ pub(crate) fn time(ms: u64) -> SystemTime {
 
 /// Writes the rack's session tiles, shown and dismissed, to `path`, as `save` writes your own.
 pub fn save_sessions(rack: &Rack, path: &Path) -> io::Result<()> {
-    // A remote session you haven't pinned is saved too, so its computer's tile counts it while
-    // the link opens again.
+    // A remote session you haven't pinned is saved too, so the remote badge counts it while the
+    // link opens again.
     let unpinned = rack.all_unpinned().map(|t| (t, false, false));
     let sessions = rack
         .session_tiles()

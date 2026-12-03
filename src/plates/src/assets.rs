@@ -126,15 +126,18 @@ fn icon(name: &str) -> Option<String> {
                 r#"<g {STROKE} stroke-width="1.7"><rect x="3.5" y="4.5" width="17" height="11.5" rx="1.5"/><path d="M12 16v3.5M8 19.5h8"/></g>"#
             ),
         ),
-        // The screen a remote session's tile has around its marker's dot.
-        "screen-ring.svg" => svg(
-            "0 0 16 15",
-            format!(
-                r#"<g {STROKE} stroke-width="1.4"><rect x="1.7" y="1.7" width="12.6" height="8.6" rx="1.6"/><path d="M8 11v2.5M5 14h6"/></g>"#
-            ),
+        // A remote session's marker, a diamond with rounded corners, filled or outlined as a
+        // local session's dot is.
+        "diamond.svg" => svg(
+            "0 0 12 12",
+            r#"<rect x="2.4" y="2.4" width="7.2" height="7.2" rx="1.7" transform="rotate(45 6 6)" fill="black"/>"#.to_string(),
+        ),
+        "diamond-ring.svg" => svg(
+            "0 0 12 12",
+            r#"<rect x="2.9" y="2.9" width="6.2" height="6.2" rx="1.4" transform="rotate(45 6 6)" fill="none" stroke="black" stroke-width="1.4"/>"#.to_string(),
         ),
         // A pushpin, outlined for a session that waits off the rack and filled for one pinned
-        // to it, in a computer's list of sessions.
+        // to it, in the remote list.
         "pin.svg" => svg(
             "0 0 24 24",
             format!(

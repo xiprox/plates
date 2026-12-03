@@ -123,6 +123,10 @@ pub(crate) const PAIR_TEXT: u32 = 0x8FA6C4;
 pub(crate) const PAIR_BUTTON: u32 = 0x2A374B;
 pub(crate) const PAIR_BUTTON_HOVER: u32 = 0x33435B;
 pub(crate) const PAIR_BUTTON_TEXT: u32 = 0xD6E2F2;
+/// The blue tint of the chip before a remote tile's title and of the band's badge for remote
+/// sessions, the tint of a pairing's box seen on a tile.
+pub(crate) const CHIP_BG: u32 = 0x243044;
+const CHIP_HOVER: u32 = 0x2B394F;
 
 /// A tile's row once grown: the tile and the 6px gap below it.
 pub(crate) const ROW_H: f32 = TILE_H + 6.;
@@ -448,7 +452,7 @@ pub(crate) static STILL: std::sync::atomic::AtomicBool = std::sync::atomic::Atom
 pub(crate) fn marker(t: &Tile, pip: bool) -> AnyElement {
     let size = if pip { 8. } else { 9. };
     if t.session().is_some_and(|s| s.remote.is_some()) {
-        return screen_marker(t, size);
+        return diamond_marker(t, size);
     }
     let base = div().flex_none().size(px(size));
     let (shape, color, breathe) = match state(t) {
@@ -512,72 +516,52 @@ pub(crate) fn marker(t: &Tile, pip: bool) -> AnyElement {
 
 /// The pause mark (‖), two bars, which a task waiting on someone else shows in its list and a
 /// waiting session shows as its marker (record/areas/tasks/02-waits-and-pings.md).
-// A remote session's marker: a gray screen with the dot a local session would have inside it,
-// so the screen says another computer runs the session, as a square says a tile is your own, and
-// the dot still says its state (user, 2026-12-03). The screen is wider than the dot's slot, so
-// it's centered where the dot sits, and every title starts at the same x.
-fn screen_marker(t: &Tile, size: f32) -> AnyElement {
+// A remote session's marker: a diamond with rounded corners where a local session has a dot, in
+// the dot's colors, filled where the dot is filled and outlined where it's a ring, so the marker
+// column and the docked strip, which shows markers alone, say which sessions run on another
+// computer (user, 2026-12-03). It sits in the dot's slot, so every title starts at the same x.
+fn diamond_marker(t: &Tile, size: f32) -> AnyElement {
     let read = t.session().is_some_and(|s| s.read);
     let (color, hollow, breathe) = match state(t) {
-        Some(SessionState::Working) => (Some(BLUE), false, true),
-        Some(SessionState::New) => (Some(BLUE), false, false),
-        Some(SessionState::YourTurn) => (Some(AMBER), read, false),
-        Some(SessionState::Unread) => (Some(GREEN), false, false),
-        Some(SessionState::Done) => (Some(GRAY), false, false),
-        Some(SessionState::NeedsApproval) => (Some(HOT), false, false),
-        Some(SessionState::Waiting) | Some(SessionState::Ended) | None => (None, false, false),
+        Some(SessionState::Working) => (BLUE, false, true),
+        Some(SessionState::New) => (BLUE, false, false),
+        Some(SessionState::YourTurn) => (AMBER, read, false),
+        Some(SessionState::Unread) => (GREEN, false, false),
+        Some(SessionState::Done) => (GRAY, false, false),
+        Some(SessionState::NeedsApproval) => (HOT, false, false),
+        Some(SessionState::Waiting) | Some(SessionState::Ended) | None => (0x6B6E76, true, false),
     };
-    // The screen.svg's 16 by 15 box scaled to the slot, with its screen's middle at (8, 6).
-    let w = size * 1.8;
-    let k = w / 16.;
-    let d = (size * 0.55).round();
-    let frame = svg()
-        .absolute()
-        .top_0()
-        .left_0()
-        .path("plates/screen-ring.svg")
-        .w(px(w))
-        .h(px(15. * k))
-        .text_color(rgb(MUTED));
-    let dot = color.map(|c| {
-        let dot = div()
-            .absolute()
-            .left(px(8. * k - d / 2.))
-            .top(px(6. * k - d / 2.))
-            .size(px(d))
-            .rounded_full();
-        let dot = if hollow {
-            dot.shadow(vec![ring(rgb(c).into(), 1.2)])
-        } else {
-            dot.bg(rgb(c))
-        };
-        if !breathe || STILL.load(std::sync::atomic::Ordering::Relaxed) {
-            return dot.into_any_element();
-        }
-        dot.with_animation(
-            ("screen-breathe", t.id.0 * 2 + u64::from(size < 9.)),
-            Animation::new(Duration::from_millis(2400))
-                .repeat()
-                .with_max_fps(30.),
-            |d, t| d.opacity(0.45 + 0.55 * (0.5 - 0.5 * (t * std::f32::consts::TAU).cos())),
-        )
-        .into_any_element()
-    });
-    let screen = div()
-        .relative()
+    let path = if hollow {
+        "plates/diamond-ring.svg"
+    } else {
+        "plates/diamond.svg"
+    };
+    // A diamond looks smaller than a dot of the same width, so it's drawn larger than the slot.
+    let w = size * 1.55;
+    let icon = svg()
         .flex_none()
-        .w(px(w))
-        .h(px(15. * k))
-        .child(frame)
-        .children(dot);
-    div()
+        .path(path)
+        .size(px(w))
+        .text_color(rgb(color));
+    let slot = div()
         .flex_none()
         .size(px(size))
         .flex()
         .items_center()
-        .justify_center()
-        .child(screen)
-        .into_any_element()
+        .justify_center();
+    if !breathe || STILL.load(std::sync::atomic::Ordering::Relaxed) {
+        return slot.child(icon).into_any_element();
+    }
+    slot.child(
+        div().flex_none().child(icon).with_animation(
+            ("diamond-breathe", t.id.0 * 2 + u64::from(size < 9.)),
+            Animation::new(Duration::from_millis(2400))
+                .repeat()
+                .with_max_fps(30.),
+            |d, t| d.opacity(0.45 + 0.55 * (0.5 - 0.5 * (t * std::f32::consts::TAU).cos())),
+        ),
+    )
+    .into_any_element()
 }
 
 pub(crate) fn pause_mark(w: f32, h: f32, color: u32) -> Div {
@@ -712,23 +696,71 @@ impl RackView {
         } else {
             title.line_clamp(2).line_height(relative(1.25))
         };
-        // A remote session's title line ends with its computer's name in the muted color, and
-        // the title truncates before the name does.
+        // A remote session's title starts with a chip that holds a screen, in the blue tint of
+        // the band's badge for remote sessions. Resting the pointer on it widens it over the title
+        // to show the computer's name, and leaving puts the title back (user, 2026-12-03).
         let computer = t.session().and_then(|s| s.remote.as_ref()).map(|r| {
+            let open = self.chip_open == Some(id);
+            let spots = self.spots.clone();
             div()
+                .id(("computer-chip", id.0))
                 .flex_none()
-                .text_size(px(11.))
-                .text_color(rgb(MUTED))
-                .child(r.name.clone())
-        });
-        let title = match computer {
-            Some(name) => div()
+                .h(px(17.))
+                .px(px(4.))
                 .flex()
                 .items_center()
-                .gap(px(7.))
-                .min_w_0()
-                .child(title.min_w_0())
-                .child(name),
+                .gap(px(5.))
+                .rounded(px(5.))
+                .bg(rgb(CHIP_BG))
+                .child(
+                    svg()
+                        .flex_none()
+                        .path("plates/computer.svg")
+                        .size(px(12.))
+                        .text_color(rgb(PAIR_TEXT)),
+                )
+                .children(open.then(|| {
+                    div()
+                        .pr(px(3.))
+                        .text_size(px(11.5))
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(PAIR_TEXT))
+                        .whitespace_nowrap()
+                        .child(r.name.clone())
+                }))
+                .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
+                    let was = this.chip_open;
+                    this.chip_open = match (*hovered, this.chip_open) {
+                        (true, _) => Some(id),
+                        (false, Some(open)) if open == id => None,
+                        (false, other) => other,
+                    };
+                    if this.chip_open != was {
+                        cx.notify();
+                    }
+                }))
+                .child(
+                    canvas(
+                        move |b, _, _| spots.borrow_mut().entry(id).or_default().computer = b,
+                        |_, _, _, _| {},
+                    )
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .size_full(),
+                )
+        });
+        let title = match computer {
+            Some(chip) => {
+                let open = self.chip_open == Some(id);
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(px(7.))
+                    .min_w_0()
+                    .child(chip)
+                    .children((!open).then(|| title.min_w_0()))
+            }
             None => title,
         };
         // A pull request's chip sits at the end of the title: beside its one line, or level with
@@ -1182,164 +1214,67 @@ impl RackView {
             .into_any_element()
     }
 
-    // Each paired computer's own tile, which stands for its sessions you haven't pinned: their
-    // count and what they need, in the color of the most urgent, and a brighten when one starts
-    // needing you, without the tone a pinned tile rings (user, 2026-12-03). A click opens the
-    // list of its sessions, where a pin puts one on the rack.
-    fn computer_rows(&self, now: SystemTime, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        self.computers_on_rack()
-            .into_iter()
-            .map(|(computer, name)| {
-                let all = self.rack.sessions_of(&computer);
-                let off: Vec<&Tile> = self.rack.unpinned(&computer).collect();
-                let count = |pick: &dyn Fn(&Tile) -> bool| off.iter().filter(|t| pick(t)).count();
-                let approvals = count(&|t| state(t) == Some(SessionState::NeedsApproval));
-                let yours = count(&|t| state(t) == Some(SessionState::YourTurn));
-                let working = count(&|t| state(t) == Some(SessionState::Working));
-                let unread = count(&|t| state(t) == Some(SessionState::Unread));
-                let unreachable = all.iter().find_map(|(t, _)| {
-                    t.session()
-                        .and_then(|s| s.remote.as_ref())
-                        .and_then(|r| r.unreachable_since)
-                });
-                let parts: Vec<String> = [
-                    (approvals + yours, "on you"),
-                    (working, "working"),
-                    (unread, "unread"),
-                ]
-                .into_iter()
-                .filter(|(n, _)| *n > 0)
-                .map(|(n, words)| format!("{n} {words}"))
-                .collect();
-                let (line, color) = match unreachable {
-                    Some(since) => (crate::computers::unreachable_since(since), MUTED),
-                    None if off.is_empty() => ("All pinned".to_string(), TEXT2),
-                    None if parts.is_empty() => ("Nothing needs you".to_string(), TEXT2),
-                    None => {
-                        let color = if approvals > 0 {
-                            APPROVAL_TEXT
-                        } else if yours > 0 {
-                            YOUR_TURN_TEXT
-                        } else if working > 0 {
-                            WORKING_TEXT
-                        } else {
-                            TEXT
-                        };
-                        (parts.join(" \u{b7} "), color)
-                    }
-                };
-                // The newest need among the sessions off the rack brightens the computer's tile
-                // once, as a tile's own need brightens it.
-                let need = off
-                    .iter()
-                    .filter_map(|t| t.need)
-                    .max_by_key(|(_, since_at)| *since_at);
-                let mut bg = PAIR_BG;
-                if let Some((need, since_at)) = need
-                    && !self.hold.holds(since_at)
-                {
-                    let peak = match need {
-                        Need::Approval => 0x3D2519,
-                        Need::YourTurn | Need::TimeUp => 0x3A311C,
-                        Need::Unread => 0x1D3A2B,
-                    };
-                    if let Some(c) = brightened(PAIR_BG, peak, since(since_at, now), BRIGHTEN) {
-                        bg = c;
-                    }
-                }
-                let unit = if all.len() == 1 {
-                    "session"
-                } else {
-                    "sessions"
-                };
-                let id = computer.clone();
-                let tile = div()
-                    .id(SharedString::from(format!("computer-{computer}")))
-                    .h(px(TILE_H))
-                    .flex()
-                    .rounded(px(10.))
-                    .bg(rgb(bg))
-                    .hover(move |s| s.bg(rgb(hovered(bg))))
-                    .opacity(if unreachable.is_some() { 0.45 } else { 1. })
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .flex()
-                            .items_center()
-                            // The icon's 16px, the 8px before it, and the 7px after it put the
-                            // title where a tile's marker and its gaps put a tile's title.
-                            .gap(px(7.))
-                            .pl(px(8.))
-                            .pr(px(6.))
-                            .child(
-                                svg()
-                                    .flex_none()
-                                    .path("plates/computer.svg")
-                                    .size(px(16.))
-                                    .text_color(rgb(BLUE)),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(3.))
-                                    .min_w_0()
-                                    .flex_1()
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .items_center()
-                                            .gap(px(7.))
-                                            .min_w_0()
-                                            .child(
-                                                div()
-                                                    .min_w_0()
-                                                    .truncate()
-                                                    .text_size(px(13.5))
-                                                    .font_weight(FontWeight::SEMIBOLD)
-                                                    .text_color(rgb(TEXT))
-                                                    .child(name),
-                                            )
-                                            .child(
-                                                div()
-                                                    .flex_none()
-                                                    .text_size(px(11.))
-                                                    .text_color(rgb(MUTED))
-                                                    .child(format!("{} {unit}", all.len())),
-                                            ),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(px(12.))
-                                            .text_color(rgb(color))
-                                            .truncate()
-                                            .child(line),
-                                    ),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .w(px(44.))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .border_l_1()
-                            .border_color(rgb(0x2C3547))
-                            .child(
-                                svg()
-                                    .path("plates/chevron-down.svg")
-                                    .size(px(16.))
-                                    .text_color(rgb(PAIR_TEXT)),
-                            ),
-                    )
-                    .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
-                        this.open_computer_list(&id, e.position(), cx)
-                    }));
-                div().pb(px(ROW_H - TILE_H)).child(tile).into_any_element()
-            })
-            .collect()
+    // While any session of a paired computer waits off the rack, a screen with their count sits
+    // left of the dismissed list's badge, in the blue tint the chip before a remote tile's title
+    // has, with a dot in the color of the most urgent need among them, as the moon has for a
+    // snoozed session. Clicking it lists every computer's sessions, where a pin puts one on the
+    // rack (user, 2026-12-03).
+    fn remote_badge(&self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
+        let off: Vec<&Tile> = self.rack.all_unpinned().collect();
+        if off.is_empty() {
+            return None;
+        }
+        let rank = |need: Need| match need {
+            Need::Approval => 0,
+            Need::YourTurn | Need::TimeUp => 1,
+            Need::Unread => 2,
+        };
+        let dot = off
+            .iter()
+            .filter_map(|t| t.need.map(|(n, _)| n))
+            .min_by_key(|n| rank(*n))
+            .map(|need| match need {
+                Need::Approval => HOT,
+                Need::YourTurn | Need::TimeUp => AMBER,
+                Need::Unread => GREEN,
+            });
+        let kind = self.remote_list_kind();
+        let count = off.len();
+        Some(
+            div()
+                .id("remote")
+                .h(px(crate::rack_view::MOON_H))
+                .px(px(6.))
+                .flex()
+                .items_center()
+                .gap(px(4.))
+                .rounded(px(6.))
+                .bg(rgb(CHIP_BG))
+                .hover(|s| s.bg(rgb(CHIP_HOVER)))
+                .child(
+                    svg()
+                        .path("plates/computer.svg")
+                        .size(px(13.))
+                        .text_color(rgb(PAIR_TEXT)),
+                )
+                .child(
+                    div()
+                        .text_size(px(11.5))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(PAIR_TEXT))
+                        .child(count.to_string()),
+                )
+                .children(dot.map(|c| div().size(px(5.)).rounded_full().bg(rgb(c))))
+                .on_mouse_down(
+                    MouseButton::Left,
+                    cx.listener(move |this, _: &MouseDownEvent, _, _| {
+                        this.menu_button_pressed(&kind)
+                    }),
+                )
+                .on_click(cx.listener(move |this, e: &ClickEvent, _, cx| {
+                    this.menu_button_clicked(kind, e.position(), cx)
+                })),
+        )
     }
 
     // The request tile a pairing started on another computer puts at the rack's top: who asks,
@@ -1566,17 +1501,7 @@ impl RackView {
         // The lines from above the swiped tile's own level stay put while it slides.
         let swiped = self.swiped_tile();
         let fixed = rows.iter().find(|r| Some(r.1) == swiped).map_or(0, |r| r.3);
-        // Each paired computer's own tile goes after the last session tile, before your own tiles.
-        let split = rows
-            .iter()
-            .rposition(|r| {
-                present
-                    .iter()
-                    .chain(leaving.iter().map(|l| &l.tile))
-                    .any(|t| t.id == r.1 && !t.is_own())
-            })
-            .map_or(0, |i| i + 1);
-        let mut tiles: Vec<AnyElement> = rows
+        let tiles: Vec<AnyElement> = rows
             .into_iter()
             .zip(lines)
             .map(|((el, id, leaving, depth, factor), lines)| {
@@ -1590,8 +1515,6 @@ impl RackView {
                 grown(el, row_h, factor)
             })
             .collect();
-        let computers = self.computer_rows(now, cx);
-        tiles.splice(split..split, computers);
         let undo = self.undo_row(at, cx);
         let request = self.request_row(cx);
         let last = self.last_row(cx);
@@ -1716,12 +1639,14 @@ impl RackView {
         };
         // The band sits inside the rack's 12px padding, so the badges reach out of it to sit
         // MOON_INSET from the rack's side, as they do from the top.
+        let remote = self.remote_badge(cx);
         let badges = div()
             .absolute()
             .right(px(crate::rack_view::MOON_INSET - 12.))
             .top(px(crate::rack_view::MOON_INSET))
             .flex()
             .gap(px(2.))
+            .children(remote)
             .children(archive)
             .children(moon);
         // The grip is a button too, as tall as the moon's badge, and clicking it opens the

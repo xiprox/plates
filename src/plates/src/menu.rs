@@ -30,8 +30,12 @@ const LIST_W: f32 = 260.;
 /// side, which take 245px with the gap between them, and it still fits inside the 304px rack.
 pub(crate) const RACK_MENU_W: f32 = 284.;
 
-/// The width of a computer's list of sessions, which shows each one's summary line.
+/// The width of the list of your computers' sessions, which shows each one's summary line.
 const COMPUTER_W: f32 = 300.;
+
+/// The tallest the list of your computers' sessions grows, past which it scrolls: 8 rows and
+/// a heading.
+const REMOTE_MAX_H: f32 = 13. + 27. + 44. * 8.;
 
 /// How many rows the archive's list shows before it scrolls.
 const ARCHIVE_ROWS: usize = 8;
@@ -62,8 +66,13 @@ pub enum MenuKind {
     /// The tiles you removed, from the archive's box in the grip band, with how many there were
     /// as it opened.
     Archived { count: usize },
-    /// A paired computer's sessions, from its tile, with how many there were as it opened.
-    Computer { count: usize },
+    /// The sessions of your paired computers, from the band's badge, under a heading for each
+    /// computer: how many rows, headings, and headings with a second line there were as it opened.
+    Remote {
+        rows: usize,
+        groups: usize,
+        notes: usize,
+    },
 }
 
 /// What the tile menu's last row does to the tile: dismisses a session until it needs you again,
@@ -73,7 +82,7 @@ pub enum TakeOff {
     Dismiss,
     Clear,
     Remove,
-    /// Takes a pinned session of another computer off the rack, back to its computer's tile.
+    /// Takes a pinned session of another computer off the rack, back to the remote list.
     Unpin,
 }
 
@@ -104,9 +113,15 @@ impl MenuKind {
             // The same with a 27px heading, which holds the Clear all button, and rows up to
             // `ARCHIVE_ROWS`, past which they scroll.
             MenuKind::Archived { count } => 41. + 32. * count.min(ARCHIVE_ROWS) as f32,
-            // A 6px pad top and bottom, a 27px heading, a 44px row per session up to
-            // `ARCHIVE_ROWS`, past which they scroll, and a 1px border.
-            MenuKind::Computer { count } => 41. + 44. * count.min(ARCHIVE_ROWS) as f32,
+            // A 6px pad top and bottom, a 27px heading for each computer, 16px more for one that
+            // can't be reached, a 44px row per session, and a 1px border, up to `REMOTE_MAX_H`,
+            // past which the list scrolls.
+            MenuKind::Remote {
+                rows,
+                groups,
+                notes,
+            } => (13. + 27. * groups as f32 + 16. * notes as f32 + 44. * rows as f32)
+                .min(REMOTE_MAX_H),
         }
     }
 
@@ -114,7 +129,7 @@ impl MenuKind {
         match self {
             MenuKind::Rack { .. } => RACK_MENU_W,
             MenuKind::Snoozed { .. } | MenuKind::Archived { .. } => LIST_W,
-            MenuKind::Computer { .. } => COMPUTER_W,
+            MenuKind::Remote { .. } => COMPUTER_W,
             _ => MENU_W,
         }
     }
@@ -125,7 +140,10 @@ impl MenuKind {
     pub fn opens_under_band(self) -> bool {
         matches!(
             self,
-            MenuKind::Rack { .. } | MenuKind::Snoozed { .. } | MenuKind::Archived { .. }
+            MenuKind::Rack { .. }
+                | MenuKind::Snoozed { .. }
+                | MenuKind::Archived { .. }
+                | MenuKind::Remote { .. }
         )
     }
 }
@@ -624,34 +642,58 @@ impl MenuView {
         items
     }
 
-    // A paired computer's sessions, the ones that need you first: a click on one opens it, which
-    // pins it to the rack, and its pin puts it on the rack or takes it off with the list left
-    // open (user, 2026-12-03).
-    fn computer_items(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
-        let name = self
-            .listed
-            .first()
-            .and_then(|(t, _)| t.session())
-            .and_then(|s| s.remote.as_ref())
-            .map(|r| r.name.clone())
-            .unwrap_or_default();
-        let unit = if self.listed.len() == 1 {
-            "session"
-        } else {
-            "sessions"
+    // Your paired computers' sessions, under a heading for each computer, the ones that need you
+    // first: a click on one opens it, which pins it to the rack, and its pin puts it on the rack
+    // or takes it off with the list left open (user, 2026-12-03).
+    fn remote_items(&self, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        let computer_of = |t: &Tile| {
+            t.session()
+                .and_then(|s| s.remote.as_ref())
+                .map(|r| (r.computer.clone(), r.name.clone(), r.unreachable_since))
         };
-        let heading = div()
-            .h(px(27.))
-            .px(px(10.))
-            .pb(px(4.))
-            .flex()
-            .items_end()
-            .justify_between()
-            .text_size(px(11.))
-            .text_color(rgb(MUTED))
-            .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
-            .child(format!("{} {unit}", self.listed.len()));
-        let rows = self.listed.iter().map(|(t, _)| {
+        let mut items: Vec<AnyElement> = Vec::new();
+        let mut last: Option<String> = None;
+        for (t, _) in &self.listed {
+            let Some((computer, name, down)) = computer_of(t) else {
+                continue;
+            };
+            if last.as_ref() != Some(&computer) {
+                let count = self
+                    .listed
+                    .iter()
+                    .filter(|(o, _)| computer_of(o).is_some_and(|(c, _, _)| c == computer))
+                    .count();
+                let unit = if count == 1 { "session" } else { "sessions" };
+                let note = down.map(|since| {
+                    div()
+                        .h(px(16.))
+                        .px(px(10.))
+                        .text_size(px(11.))
+                        .text_color(rgb(MUTED))
+                        .child(crate::computers::unreachable_since(since))
+                });
+                items.push(
+                    div()
+                        .h(px(27.))
+                        .px(px(10.))
+                        .pb(px(4.))
+                        .flex()
+                        .items_end()
+                        .justify_between()
+                        .text_size(px(11.))
+                        .text_color(rgb(MUTED))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(name.to_uppercase()),
+                        )
+                        .child(format!("{count} {unit}"))
+                        .into_any_element(),
+                );
+                items.extend(note.map(IntoElement::into_any_element));
+                last = Some(computer);
+            }
+            let dim = if down.is_some() { 0.45 } else { 1. };
             let id = t.id;
             let pinned = self.pinned.contains(&id);
             let (line, color) = list_line(t);
@@ -686,8 +728,9 @@ impl MenuView {
                     }
                     cx.notify();
                 }));
-            div()
+            let row = div()
                 .id(("listed", id.0))
+                .opacity(dim)
                 .flex_none()
                 .h(px(44.))
                 .pl(px(10.))
@@ -727,18 +770,18 @@ impl MenuView {
                         .update(cx, |rack, cx| rack.open_listed(id, cx))
                         .ok();
                     this.close(window, cx);
-                }))
-        });
+                }));
+            items.push(row.into_any_element());
+        }
         vec![
-            heading.into_any_element(),
             div()
-                .id("computer-rows")
+                .id("remote-rows")
                 .flex_1()
                 .min_h_0()
                 .overflow_y_scroll()
                 .flex()
                 .flex_col()
-                .children(rows)
+                .children(items)
                 .into_any_element(),
         ]
     }
@@ -791,7 +834,7 @@ impl Render for MenuView {
             }
             MenuKind::Snoozed { .. } => self.snoozed_items(cx),
             MenuKind::Archived { .. } => self.archived_items(cx),
-            MenuKind::Computer { .. } => self.computer_items(cx),
+            MenuKind::Remote { .. } => self.remote_items(cx),
         };
         // On macOS, a menu that faded in stayed see-through, the tiles under it showing through
         // its panel, which fits a window that stops drawing partway through the fade, as one

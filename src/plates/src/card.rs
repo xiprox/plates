@@ -64,7 +64,7 @@ impl CardView {
         tile: TileId,
         from: Rect,
         folder: PathBuf,
-        remote_branch: Option<Option<String>>,
+        remote: Option<(String, Option<String>)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
@@ -82,14 +82,18 @@ impl CardView {
             .unwrap_or(&path)
             .to_string();
         // This computer can't read a remote session's folder, so its branch is the one the other
-        // computer read.
-        let branch = match remote_branch {
-            Some(branch) => branch,
-            None => git::branch(&folder),
+        // computer read, and the line starts with that computer's name.
+        let (computer, branch) = match remote {
+            Some((computer, branch)) => (Some(computer), branch),
+            None => (None, git::branch(&folder)),
         };
         let place = match branch {
             Some(branch) => format!("{name} · {branch}"),
             None => name,
+        };
+        let place = match computer {
+            Some(computer) => format!("{computer} · {place}"),
+            None => place,
         };
         CardView {
             rack,

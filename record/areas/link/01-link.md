@@ -9,39 +9,44 @@
 ```text
 Purpose:     How the rack shows the sessions that run on your other computers, and how you pair those computers.
 Depends on:  005-share-sessions-between-computers (../../decisions/005-share-sessions-between-computers.md), 01-core (../core/01-core.md), 02-tiles (../rack/02-tiles.md), 01-window (../rack/01-window.md), and 01-claude-code-hooks (../hooks/01-claude-code-hooks.md).
-Decides:     What a remote tile shows and does, the computer tile and pinning, what stays on each computer, what an unreachable computer's tiles show, the Paired computers page, how you pair two computers, the link's two protocols, and what Plates saves for the link.
+Decides:     What a remote tile shows and does, the remote badge and list, pinning, what stays on each computer, what an unreachable computer's tiles show, the Paired computers page, how you pair two computers, the link's two protocols, and what Plates saves for the link.
 ```
 
-Each copy of Plates sends its sessions to the copies on the computers you paired it with, over the iroh link [decision 005](../../decisions/005-share-sessions-between-computers.md) chose, and each rack shows one computer tile per computer, from which you pin the sessions you want onto the rack as session tiles that end their title line with the computer's name.
-In this document, a remote session is one that runs on another computer, a computer tile is the tile that stands for one computer's sessions, and a remote tile is the tile of a remote session you pinned to this computer's rack.
+Each copy of Plates sends its sessions to the copies on the computers you paired it with, over the iroh link [decision 005](../../decisions/005-share-sessions-between-computers.md) chose, and each rack counts the ones you haven't pinned in a badge in its grip band, which opens a list you pin sessions from.
+In this document, a remote session is one that runs on another computer, the remote badge is the grip band's badge for remote sessions, the remote list is the list it opens, and a remote tile is the tile of a remote session you pinned to this computer's rack.
 Clicking a remote tile opens the session in this computer's Claude desktop app through Remote Control (measured on Windows, unverified on macOS, as [Remote tiles](#remote-tiles) says), and the rest of what you do to the tile, such as pinning it or setting its timer, stays on this computer (user, 2026-12-02 and 2026-12-03).
 You pair two computers by clicking Pair on one and typing the 4-digit code it shows on the other (user, 2026-12-03).
 The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC, and the images in [mockups/](mockups/) draw each screen.
 
 ## Remote tiles
 
-![The Mac's rack, with one of Living room PC's sessions pinned, and Living room PC's computer tile counting all 5](mockups/rack.png)
+![The Mac's rack, with the remote badge counting 3 sessions off the rack, and two of Living room PC's sessions pinned, the second with its computer chip open](mockups/rack.png)
 
-- A remote session starts off the rack, in the computer tile of the computer it runs on, until you pin it to the rack (user, 2026-12-03).
-- The rack holds a computer tile for each paired computer it holds sessions of, between the session tiles and your own tiles (user, 2026-12-03).
-  Its marker is a blue screen with no dot, and a chevron sits where a tile's timer slot would be.
-- A computer tile's title line is the computer's name and how many sessions it sent, such as "5 sessions".
-  Its summary line counts the sessions you haven't pinned that need approval or are your turn, as "on you", then those working and those unread, such as "1 on you · 2 working", in the color of the most urgent.
-  When you've pinned them all, it says "All pinned", and when none of the rest is in those states, it says "Nothing needs you".
-- When a session you haven't pinned starts needing you, its computer tile brightens once, in that need's color, as a session tile that needs you does, and rings no tone.
+- A remote session starts off the rack, in the remote list, until you pin it to the rack (user, 2026-12-03).
+- While any remote session is off the rack, the remote badge sits in the grip band, leftmost of the badges at its right, before the dismissed list's badge and the moon (user, 2026-12-03).
+  It shows a screen and how many remote sessions are off the rack, in a blue tint, as the moon's badge shows how many tiles are snoozed.
+  When any of them needs you, a dot shows beside the count in the most urgent need's color: orange for an approval, then amber for your turn, then green for an unread turn.
+  Nothing rings.
 
-![A computer's list of sessions, the one pinned to the rack with its pin filled](mockups/computer-list.png)
+![The remote list, with Living room PC's sessions under its name, and the two pinned ones' pins filled](mockups/computer-list.png)
 
-- Clicking a computer tile opens its list at the pointer, as a tile's menu opens.
-  The list holds every session the computer sent, the ones that need you first, each with its marker, title, summary line, and a pin.
+- Clicking the remote badge opens the remote list under the band, where the dismissed list opens.
+  It holds every remote session under a heading for each computer, computers in the order of their names, and the ones that need you first within each.
+  A heading has the computer's name in capitals at its left, "LIVING ROOM PC", and how many sessions it sent at its right, "5 sessions".
+  Under the heading of a computer that can't be reached, a second line says since when, such as "Unreachable since 14:02", and its rows dim as [Unreachable computers](#unreachable-computers) says.
+- Each row has the session's marker, title, summary line, and a pin.
   The pin puts the session on the rack, or takes a pinned one off, and leaves the list open.
   Clicking a row closes the list, pins the session, and opens it as clicking a remote tile does, since opening a session is working on it (user, 2026-12-03).
 - A remote tile goes in the place [01-core](../core/01-core.md#tiles) gives a new session's tile, with the summary line, timer, tone, hover card, pull request chip, and task list [02-tiles](../rack/02-tiles.md) gives a local session's tile.
   A session you pin starts with no timer, since a timer that ran while it was off the rack would ring the moment you pinned it.
-- A remote tile's marker is a gray screen with a dot inside it, the dot a local session's tile would show (user, 2026-12-03).
-  The dot says the session's state, and the screen says another computer runs the session, as a square says a tile is your own.
-  The screen is centered where a local tile's dot sits, so every title starts at the same x.
-- Its title line ends with the computer's name in the muted color, and a long title truncates before the name does.
+- A remote tile's marker is a diamond with rounded corners where a local session's tile has a dot, in the dot's colors, filled where the dot is filled and outlined where it's a ring (user, 2026-12-03).
+  So the marker column, and the docked strip, which shows markers alone, tell remote sessions apart, as a square tells your own tiles apart.
+  The diamond sits in the dot's slot, so the chip that starts its title lines up with a local tile's title.
+  Where a local waiting session's tile shows two bars, a remote one gets the outlined gray diamond an ended one has.
+- Its title starts with a computer chip, a screen in a small box in the remote badge's blue tint (user, 2026-12-03).
+  Resting the pointer on the chip opens no hover card.
+  Instead the chip widens to show the computer's name in place of the title, in the blue-gray of its screen, and moving off it puts the title back.
+  The hover card's folder line ([02-tiles](../rack/02-tiles.md#the-hover-card), item 5) starts with the computer's name, such as "Living room PC · analytics · main".
 - Clicking a remote tile opens `claude://code/<id>`, where `<id>` is the first of the session's Remote Control IDs.
   On the PC, the first of a Mac session's 7 IDs opened that session in the Claude desktop app (measured on Windows 11 25H2, 2026-12-03, [hooks log](../hooks/log.md#2026-12-03-on-windows-a-remote-control-id-opens-another-computers-session)).
   The other computer's Plates reads the IDs from `bridgeSessionIds` in its Claude desktop app's file for the session, which the app writes on macOS 27.2.1 and on Windows 11 25H2 ([hooks log, 2026-12-02](../hooks/log.md#2026-12-02-a-link-with-a-sessions-remote-control-id-opens-it-on-another-computer), [hooks log, 2026-12-03](../hooks/log.md#2026-12-03-on-windows-a-remote-control-id-opens-another-computers-session)).
@@ -50,16 +55,16 @@ The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC
   Clicking the tile of a remote session that has no Remote Control ID, such as one in a terminal, does nothing, as clicking the tile of a local session the app doesn't keep does ([01-claude-code-hooks](../hooks/01-claude-code-hooks.md#opening-a-session)).
 - A remote tile's menu has a local session tile's rows with two changes: it has no "New session here", since the session's folder is on the other computer, and its last row is "Unpin" where a local session's is "Dismiss".
   The rack's New session, and the hotkey, start a session on this computer (user, 2026-12-03).
-- Unpin, or a swipe, takes the tile off the rack and back into its computer tile's list, stops its timer, and leaves an Undo row that starts with "Unpinned", as Dismiss leaves one that starts with "Dismissed" (user, 2026-12-03).
+- Unpin, or a swipe, takes the tile off the rack and back into the remote list, stops its timer, and leaves an Undo row that starts with "Unpinned", as Dismiss leaves one that starts with "Dismissed" (user, 2026-12-03).
 - Pinning, snoozing, setting a timer, and marking a turn read or unread change this computer's rack only, and each rack gives a remote tile a place of its own (user, 2026-12-02 and 2026-12-03).
   So a turn you read on the PC stays unread on the Mac until you click its tile there.
 - The other computer sends each session's parent, so a sub-session you pin sits under its parent's tile if you've pinned the parent, as [02-tiles](../rack/02-tiles.md#layout) says, and where a new session's tile goes if you haven't.
   Pinning the parent later moves the sub-session under it, and unpinning a parent takes its pinned sub-sessions off with it.
-- A remote tile ends and clears as a local one does ([02-tiles](../rack/02-tiles.md#session-tiles)), and an ended session you haven't pinned leaves its computer tile's list when its tile would have cleared.
+- A remote tile ends and clears as a local one does ([02-tiles](../rack/02-tiles.md#session-tiles)), and an ended session you haven't pinned leaves the remote list when its tile would have cleared.
 
 ## Unreachable computers
 
-- When the link to a computer closes and the dial 1s later fails, that computer's tiles, its computer tile among them, draw at 45% opacity, and each one's summary line says when the link closed, such as "Unreachable since 14:02", in the muted color (user, 2026-12-02).
+- When the link to a computer closes and the dial 1s later fails, that computer's tiles, and its rows in the remote list, draw at 45% opacity, and each tile's summary line says when the link closed, such as "Unreachable since 14:02", in the muted color (user, 2026-12-02).
   Their timers keep running here, so a timer you set on one still rings.
 - When the link opens again, the other computer sends all its sessions, as [The link](#the-link) says, and each of its tiles takes the state that arrives.
   A tile whose session the other computer no longer has shrinks out, as a cleared tile does.
@@ -112,7 +117,8 @@ To pair the Mac with Living room PC:
 - After a third wrong code, both computers end the pairing: the request tile shrinks out, and the Mac's card turns back into a row with Pair.
 - Cancel on the Mac, or Decline on the PC, ends the pairing on both.
 - A pairing you haven't finished 5 minutes after it started ends on both computers.
-- A code that doesn't pass the proof of the key on the Mac's side counts as a wrong one, and one that doesn't pass on the PC's side ends the pairing, since only a computer that never ran the exchange with the code can fail there.
+- On the Mac's side, a code that fails the proof of the key ([Why a typed code](#why-a-typed-code)) counts as a wrong code.
+  On the PC's side, a failed proof ends the pairing, since only a computer that never ran the exchange with the code can fail there.
 - The page says why a pairing ended, such as "The other computer declined.", except one you canceled.
 - A computer shows one request at a time, and turns away a request from a computer you declined in the last 10 minutes.
 
@@ -171,7 +177,7 @@ To pair the Mac with Living room PC:
 ## Saving
 
 - In Plates' data folder, `link.key` holds the secret key, and `paired.json` holds each paired computer's endpoint ID, name, and "Show its sessions" switch.
-- Remote sessions go to `sessions.json` with the local ones, each with its computer's endpoint ID and `pinned`, true for a session you pinned, so after a restart the pinned ones keep their places and timers, and each computer tile counts the rest ([01-core](../core/01-core.md#saving)).
+- Remote sessions go to `sessions.json` with the local ones, each with its computer's endpoint ID and `pinned`, true for a session you pinned, so after a restart the pinned ones keep their places and timers, and the remote badge counts the rest ([01-core](../core/01-core.md#saving)).
   Until their link opens, they show as unreachable since the time Plates started.
 - `settings.json` holds the relay as `relay`, which Plates reads when it starts, and you change by editing `settings.json` while Plates is closed ([decision 005](../../decisions/005-share-sessions-between-computers.md)):
   - Missing, the endpoint uses `presets::N0` as it comes, with n0's relays.

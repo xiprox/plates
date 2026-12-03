@@ -261,84 +261,76 @@ impl RackView {
         });
     }
 
-    /// The computers whose own tile the rack shows, with their names: each one you paired and
-    /// show the sessions of, while it has any.
-    pub(crate) fn computers_on_rack(&self) -> Vec<(String, String)> {
-        let mut on: Vec<(String, String)> = self
-            .rack
-            .remote_computers()
-            .into_iter()
-            .filter_map(|id| {
-                let name = self
-                    .rack
-                    .sessions_of(&id)
-                    .first()
-                    .and_then(|(t, _)| t.session())
-                    .and_then(|s| s.remote.as_ref())
-                    .map(|r| r.name.clone())?;
-                Some((id, name))
+    /// The list the band's badge opens, with how many rows, headings, and second lines under
+    /// a heading it has as the rack stands.
+    pub(crate) fn remote_list_kind(&self) -> crate::menu::MenuKind {
+        let computers = self.rack.remote_computers();
+        let notes = computers
+            .iter()
+            .filter(|c| {
+                self.rack.sessions_of(c).iter().any(|(t, _)| {
+                    t.session()
+                        .and_then(|s| s.remote.as_ref())
+                        .is_some_and(|r| r.unreachable_since.is_some())
+                })
             })
-            .collect();
-        on.sort_by(|a, b| a.1.cmp(&b.1));
-        on
-    }
-
-    /// Opens the list of a computer's sessions from its tile, at the pointer, as a tile's menu
-    /// opens.
-    pub(crate) fn open_computer_list(
-        &mut self,
-        computer: &str,
-        at: Point<Pixels>,
-        cx: &mut Context<Self>,
-    ) {
-        if self.suppress_click {
-            return;
+            .count();
+        crate::menu::MenuKind::Remote {
+            rows: computers
+                .iter()
+                .map(|c| self.rack.sessions_of(c).len())
+                .sum(),
+            groups: computers.len(),
+            notes,
         }
-        self.listing = Some(computer.to_string());
-        let count = self.rack.sessions_of(computer).len();
-        self.open_menu(crate::menu::MenuKind::Computer { count }, at, cx);
     }
 
-    /// The sessions the list shows, the ones that need you first, with whether each is pinned.
+    /// Every session of your paired computers, grouped by computer in the order of their names,
+    /// and within each, the ones that need you first, with whether each is pinned.
     pub(crate) fn listed_sessions(&self) -> Vec<(plates_core::Tile, bool)> {
-        let Some(computer) = &self.listing else {
-            return Vec::new();
+        use plates_core::SessionState;
+        let rank = |t: &plates_core::Tile| match t.session().map(|s| s.state) {
+            Some(SessionState::NeedsApproval) => 0,
+            Some(SessionState::YourTurn) => 1,
+            Some(SessionState::Unread) => 2,
+            Some(SessionState::Working) => 3,
+            Some(SessionState::Waiting) => 4,
+            Some(SessionState::New) => 5,
+            Some(SessionState::Done) => 6,
+            Some(SessionState::Ended) | None => 7,
+        };
+        let name_of = |t: &plates_core::Tile| {
+            t.session()
+                .and_then(|s| s.remote.as_ref())
+                .map(|r| (r.name.clone(), r.computer.clone()))
+                .unwrap_or_default()
         };
         let mut all: Vec<(plates_core::Tile, bool)> = self
             .rack
-            .sessions_of(computer)
-            .into_iter()
+            .remote_computers()
+            .iter()
+            .flat_map(|c| self.rack.sessions_of(c))
             .map(|(t, pinned)| (t.clone(), pinned))
             .collect();
-        let rank = |t: &plates_core::Tile| match t.session().map(|s| s.state) {
-            Some(plates_core::SessionState::NeedsApproval) => 0,
-            Some(plates_core::SessionState::YourTurn) => 1,
-            Some(plates_core::SessionState::Unread) => 2,
-            Some(plates_core::SessionState::Working) => 3,
-            Some(plates_core::SessionState::Waiting) => 4,
-            Some(plates_core::SessionState::New) => 5,
-            Some(plates_core::SessionState::Done) => 6,
-            Some(plates_core::SessionState::Ended) | None => 7,
-        };
-        all.sort_by_key(|(t, _)| rank(t));
+        all.sort_by_key(|(t, _)| (name_of(t), rank(t)));
         all
     }
 
-    /// Pins a session from its computer's list, or takes a pinned one off the rack, and returns
+    /// Pins a session from the remote list, or takes a pinned one off the rack, and returns
     /// whether it's pinned now.
     pub(crate) fn toggle_pin(&mut self, id: plates_core::TileId, cx: &mut Context<Self>) -> bool {
         let now = SystemTime::now();
         let pinned = if self.rack.pin(id, now) {
             true
         } else {
-            self.rack.remove(id, now);
+            self.rack.unpin(id, now);
             false
         };
         self.after_change(cx);
         pinned
     }
 
-    /// Opens a session from its computer's list, which pins it, since opening one is working on
+    /// Opens a session from the remote list, which pins it, since opening one is working on
     /// it (user, 2026-12-03).
     pub(crate) fn open_listed(&mut self, id: plates_core::TileId, cx: &mut Context<Self>) {
         self.menu = None;

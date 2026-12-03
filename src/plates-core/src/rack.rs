@@ -246,8 +246,8 @@ pub struct Rack {
     archive: Vec<Archived>,
     next_id: u64,
     /// The sessions of your other computers that you haven't pinned, which the rack shows only
-    /// through each computer's own tile, and which come onto the rack when you pin one
-    /// (record/areas/link/01-link.md).
+    /// in the remote list, its grip band's badge for them, and which come onto the rack when you
+    /// pin one (record/areas/link/01-link.md).
     off: Vec<Tile>,
     /// The list keys of sessions whose tiles went for good since the app last took them, so the
     /// app deletes their task lists.
@@ -1171,7 +1171,7 @@ impl Rack {
                     unreachable_since: None,
                     sent: None,
                 });
-                // A session from another computer waits off the rack, in its computer's tile,
+                // A session from another computer waits off the rack, in the remote list,
                 // until you pin it (user, 2026-12-03).
                 let tile = Tile {
                     id: self.new_id(),
@@ -1258,9 +1258,9 @@ impl Rack {
             });
         match place {
             Place::Shown(_) => tile.refresh_need(now),
-            // An unpinned session's need shows on its computer's tile, which brightens for it.
-            // It keeps no timer, which would otherwise run out unseen and ring the moment you
-            // pinned it.
+            // An unpinned session's need shows as the dot on the remote badge, the grip band's
+            // badge for remote sessions. It keeps no timer, which would otherwise run out unseen
+            // and ring the moment you pinned it.
             Place::Off(_) => {
                 tile.timer = Timer::Idle;
                 tile.refresh_need(now);
@@ -1295,6 +1295,22 @@ impl Rack {
         // A sub-session pinned before its parent goes where a new session's tile goes, so
         // pinning the parent gathers it back under the parent.
         self.gather_families();
+        true
+    }
+
+    /// Takes a pinned session of another computer back off the rack, and returns whether it was
+    /// pinned. A snoozed one counts as pinned, since the remote list shows its pin filled, so it
+    /// leaves the snoozed tiles as a shown one leaves the rack.
+    pub fn unpin(&mut self, id: TileId, now: SystemTime) -> bool {
+        let remote = |t: &Tile| t.id == id && t.session().is_some_and(|s| s.remote.is_some());
+        if self.tiles.iter().any(remote) {
+            return self.remove(id, now).is_some();
+        }
+        let Some(i) = self.hidden.iter().position(remote) else {
+            return false;
+        };
+        let mut tile = self.hidden.remove(i);
+        self.put_away(&mut tile, now);
         true
     }
 
@@ -1524,8 +1540,8 @@ impl Rack {
     // dismissed, and your own tile in the archive.
     fn put_away(&mut self, tile: &mut Tile, now: SystemTime) {
         match &mut tile.body {
-            // Taking a remote session off the rack unpins it, back to its computer's tile, until
-            // you pin it again (user, 2026-12-03).
+            // Taking a remote session off the rack unpins it, back to the remote list, until you
+            // pin it again (user, 2026-12-03).
             Body::Session(s) if s.remote.is_some() => {
                 tile.timer.stop();
                 tile.refresh_need(now);
@@ -3855,7 +3871,7 @@ mod tests {
             "an unpinned session isn't in the dismissed list"
         );
         assert_eq!(rack.unpinned("pc").count(), 1);
-        // Needing you shows on its computer's tile and leaves it off the rack.
+        // Needing you shows on the remote badge and leaves it off the rack.
         rack.mirror(
             "pc",
             "PC",
@@ -3869,6 +3885,20 @@ mod tests {
         rack.restore(removed);
         assert_eq!(rack.tiles().len(), 1);
         assert_eq!(rack.unpinned("pc").count(), 0);
+    }
+
+    #[test]
+    fn unpinning_takes_a_snoozed_session_off_as_it_does_a_shown_one() {
+        let mut rack = Rack::new();
+        let shown = pinned(&mut rack, "pc", shared("a", SessionState::Working, 1), 1);
+        let snoozed = pinned(&mut rack, "pc", shared("b", SessionState::Working, 1), 1);
+        assert!(rack.snooze(snoozed, Timer::later(at(2), 2), at(2)));
+        assert!(rack.unpin(shown, at(3)));
+        assert!(rack.unpin(snoozed, at(3)));
+        assert!(rack.tiles().is_empty());
+        assert_eq!(rack.snoozed().count(), 0);
+        assert_eq!(rack.unpinned("pc").count(), 2);
+        assert!(!rack.unpin(snoozed, at(4)), "it's off the rack already");
     }
 
     #[test]

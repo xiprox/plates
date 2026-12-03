@@ -150,6 +150,9 @@ pub(crate) struct Spot {
     pub(crate) main: Bounds<Pixels>,
     /// The pull request chip at the end of the tile's title, while the tile shows one.
     pub(crate) chip: Bounds<Pixels>,
+    /// The chip before a remote tile's title, which shows the computer's name rather than the
+    /// tile's card.
+    pub(crate) computer: Bounds<Pixels>,
 }
 
 /// The pop-out of the pull request chip on tile `tile`.
@@ -294,8 +297,9 @@ pub struct RackView {
     pub(crate) computers: crate::linked::Shared,
     /// The Paired computers page, while it's open.
     pub(crate) computers_window: Option<WindowHandle<ComputersView>>,
-    /// The computer whose list of sessions the open menu shows.
-    pub(crate) listing: Option<String>,
+    /// The remote tile whose computer chip the pointer is on, which shows the computer's name in
+    /// place of the title.
+    pub(crate) chip_open: Option<TileId>,
     /// The request a pairing started on another computer, while it's open.
     pub(crate) request: Option<plates_link::Request>,
     /// The request tile at the rack's top, which grows in and shrinks out.
@@ -632,7 +636,7 @@ impl RackView {
             link_task: None,
             computers: crate::linked::Shared::new(cx),
             computers_window: None,
-            listing: None,
+            chip_open: None,
             request: None,
             request_row: None,
             code_input,
@@ -1220,11 +1224,9 @@ impl RackView {
         let request = self.request_row.as_ref().map_or(0., |row| {
             (crate::view::REQUEST_H + (crate::view::ROW_H - crate::view::TILE_H)) * row.factor(now)
         });
-        let computers = self.computers_on_rack().len() as f32 * crate::view::ROW_H;
         rack_height_for(self.rows.tile_rows(self.rack.tiles(), now), undo)
             + self.sections_height(now)
             + request
-            + computers
     }
 
     /// Notes the rows that changed since the last frame, so they grow in or shrink out.
@@ -1706,10 +1708,12 @@ impl RackView {
             || self.tween.is_some()
             || native::left_button_down()
             || native::right_button_down();
-        let Some((folder, remote_branch)) = self.rack.tile(id).and_then(|t| t.session()).map(|s| {
+        let Some((folder, remote)) = self.rack.tile(id).and_then(|t| t.session()).map(|s| {
             (
                 s.folder.clone(),
-                s.remote.as_ref().map(|r| r.branch.clone()),
+                s.remote
+                    .as_ref()
+                    .map(|r| (r.name.clone(), r.branch.clone())),
             )
         }) else {
             return;
@@ -1731,7 +1735,10 @@ impl RackView {
             self.show_pull_pop(id, on_chip, cx);
             return;
         }
-        self.show_card(id, folder, remote_branch, &spot, cx);
+        if self.chip_open == Some(id) || self.on_screen(&spot.computer).contains(cursor) {
+            return;
+        }
+        self.show_card(id, folder, remote, &spot, cx);
     }
 
     /// Gives the showcase's pull requests what GitHub would say about them, since the showcase
@@ -1805,7 +1812,7 @@ impl RackView {
         &mut self,
         id: TileId,
         folder: PathBuf,
-        remote_branch: Option<Option<String>>,
+        remote: Option<(String, Option<String>)>,
         spot: &Spot,
         cx: &mut Context<Self>,
     ) {
@@ -1822,9 +1829,7 @@ impl RackView {
         // gpui-pre 0.3.12, src/app.rs, App::open_window)
         cx.defer(move |cx| {
             let opened = cx.open_window(options, |window, cx| {
-                cx.new(|cx| {
-                    CardView::new(rack.clone(), id, from, folder, remote_branch, window, cx)
-                })
+                cx.new(|cx| CardView::new(rack.clone(), id, from, folder, remote, window, cx))
             });
             rack.update(cx, |this, _| match opened {
                 Ok(window) => {
@@ -1990,7 +1995,7 @@ impl RackView {
         };
         let mut pinned = Vec::new();
         let listed = match kind {
-            MenuKind::Computer { .. } => {
+            MenuKind::Remote { .. } => {
                 let sessions = self.listed_sessions();
                 pinned = sessions
                     .iter()

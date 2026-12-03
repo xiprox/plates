@@ -372,7 +372,7 @@ pub fn rack(now: SystemTime) -> (Rack, TileId) {
         rack.snooze(id, Timer::later(ago(20), 4), ago(20));
     }
     // The PC in the other room sends its sessions over the link. You pinned the one that waits
-    // on you, and the others wait in the PC's own tile (record/areas/link/01-link.md).
+    // on you, and the others wait in the remote list (record/areas/link/01-link.md).
     let shared = |id: &str, title: &str, state: &str, summary: &str, line: &str| {
         plates_core::remote::read(&serde_json::json!({
             "id": id,
