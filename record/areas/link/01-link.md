@@ -1,6 +1,11 @@
 # Link: sessions from your other computers
 
 > **Note**
+> The [hooks log's 2026-12-04 entry](../hooks/log.md#2026-12-04-the-first-remote-control-id-of-a-pc-session-opens-an-archived-copy-on-the-mac-and-the-macs-app-adds-each-new-id-to-the-end) found that the Mac's Claude desktop app adds each new Remote Control ID to the end of a session's list, and that on the Mac the first ID of one of the PC's sessions opened an archived copy, the session's history marked archived.
+> So a remote tile opens the last ID, where [Remote tiles](#remote-tiles) says the first, and the 2026-12-03 click on the PC that the opening paragraph and Remote tiles cite most likely opened an archived copy too.
+> Whether the last ID opens the session live is unverified on both OSes until a click on it shows it.
+
+> **Note**
 > The [link log's 2026-12-03 entry](log.md#2026-12-03-iroh-links-the-mac-and-the-pc-directly-at-a-2ms-to-8ms-round-trip-and-the-mac-sees-the-pcs-end-gone-35s-after-it-dies) measured the link between the Mac and the PC.
 > The link closed about 35s after the PC's probe was killed, so a computer's tiles dim when its link closes, without waiting for the redial that [Unreachable computers](#unreachable-computers) says must fail first.
 > How long a sleep or a drop of Wi-Fi takes to close the link stays untested.

@@ -1447,13 +1447,9 @@ impl RackView {
         };
         // A session the Claude desktop app keeps opens there by the app's own ID, and a session
         // it doesn't, such as one in a terminal, has nowhere to open. A session on another
-        // computer opens by the first of its Remote Control IDs, the one that opened a Mac
-        // session on the PC (record/areas/hooks/log.md, 2026-12-03).
+        // computer opens by its Remote Control IDs, as `desktop::remote_link` says.
         let link = tile.session().and_then(|s| match &s.remote {
-            Some(_) => s
-                .control_ids
-                .first()
-                .and_then(|id| desktop::remote_link(id)),
+            Some(_) => desktop::remote_link(&s.control_ids),
             None => s.app_id.as_deref().and_then(desktop::session_link),
         });
         if let Some(link) = link {

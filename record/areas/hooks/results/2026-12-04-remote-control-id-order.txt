@@ -1,0 +1,36 @@
+Which of a session's Remote Control IDs is its live one.
+Measured on macOS 27.2.1, 2026-12-04, on the Claude desktop app's file for the session titled "Plates" and the app's logs.
+
+bridgeSessionIds, in the file's order:
+  1. session_01HR2gEyk6chAsaM2Yqa8jJz
+  2. session_01HR2gEzKPbinb498aukRfSu
+  3. session_01HR2gEweLHtUBoVEuSPE7jy
+  4. session_01HR2gExMam3bgxN38o7QBnb
+  5. session_01HR2gEyE2NAFyAziEfU63Ae
+  6. session_01HR2gEv3xYeccekZdZ51FiV
+  7. session_01HR2gEvPo9xWVqELynZKKRi
+
+Each ID's first and last line in ~/Library/Logs/Claude/main.log through main4.log and remote-control.log:
+  session_01HR2gEyk6chAsaM2Yqa8jJz
+    2026-11-16 10:23:18 [info] Remote control enabled: "https://claude.ai/code/session_01HR2gEyk6chAsaM2Yqa8jJz"
+    2026-11-17 11:42:06 [info] handoff: publishing session_01HR2gEyk6chAsaM2Yqa8jJz
+  session_01HR2gEzKPbinb498aukRfSu
+    2026-11-17 11:42:33 [info] Remote control enabled: "https://claude.ai/code/session_01HR2gEzKPbinb498aukRfSu"
+    2026-11-19 13:48:10 [info] handoff: publishing session_01HR2gEzKPbinb498aukRfSu
+  session_01HR2gEweLHtUBoVEuSPE7jy
+    2026-11-19 13:48:51 [info] Remote control enabled: "https://claude.ai/code/session_01HR2gEweLHtUBoVEuSPE7jy"
+    2026-11-19 13:49:48 [info] handoff: publishing session_01HR2gEweLHtUBoVEuSPE7jy
+  session_01HR2gExMam3bgxN38o7QBnb
+    2026-11-19 14:02:38 [info] Remote control enabled: "https://claude.ai/code/session_01HR2gExMam3bgxN38o7QBnb"
+    2026-11-20 14:50:20 [info] handoff: publishing session_01HR2gExMam3bgxN38o7QBnb
+  session_01HR2gEyE2NAFyAziEfU63Ae
+    2026-11-20 14:53:05 [info] Remote control enabled: "https://claude.ai/code/session_01HR2gEyE2NAFyAziEfU63Ae"
+    2026-11-20 19:09:09 [info] handoff: publishing session_01HR2gEyE2NAFyAziEfU63Ae
+  session_01HR2gEv3xYeccekZdZ51FiV
+    2026-11-20 19:09:38 [info] Remote control enabled: "https://claude.ai/code/session_01HR2gEv3xYeccekZdZ51FiV"
+    2026-11-23 12:12:36 [info] handoff: publishing session_01HR2gEv3xYeccekZdZ51FiV
+  session_01HR2gEvPo9xWVqELynZKKRi
+    2026-11-23 12:12:48 [info] Remote control enabled: "https://claude.ai/code/session_01HR2gEvPo9xWVqELynZKKRi"
+    2026-12-04 13:27:08 [info] handoff: publishing session_01HR2gEvPo9xWVqELynZKKRi
+
+The logs rotate, so a first line is the earliest one they still hold.
