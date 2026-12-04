@@ -8,14 +8,15 @@ What we found about Claude Code's hooks and the Claude desktop app, newest entry
 
 **Expected:** the first, since on the PC the first of a Mac session's 7 IDs opened that session ([2026-12-03 entry](#2026-12-03-on-windows-a-remote-control-id-opens-another-computers-session)).
 
-**Found:** on the Mac, clicking the tile of the PC's session titled "local main", whose list held 2 IDs, opened the first of them, and the Claude desktop app showed the session marked archived, in the user's words "it just says archived" (seen by the user on macOS 27.2.1, Claude desktop app 18.19841.1, 2026-12-04).
+**Found:** on the Mac, clicking the tile of the PC's session titled "local main", whose list held 2 IDs, opened the first of them, and the Claude desktop app showed the session in a view that, in the user's words, "just says archived" (seen by the user on macOS 27.2.1, Claude desktop app 18.19841.1, 2026-12-04).
 Picking the same session in the app's sidebar opened it live.
-In this entry, an archived copy is what an earlier ID opens: the session's history, marked archived.
+In this entry, an archived copy is what an earlier ID opens: the session, marked archived.
 The Mac app's file for its session titled Plates lists 7 IDs, and the app's logs have a `Remote control enabled` line for each, in the file's order, from 2026-11-16 to 2026-11-23 ([results/2026-12-04-remote-control-id-order.txt](results/2026-12-04-remote-control-id-order.txt)).
 While an ID is in use, the app logs `handoff: publishing <id>` for it repeatedly, and each ID's last such line comes 12s to 13 minutes before the next ID's `Remote control enabled` line.
 Only the 7th appears in the logs after 2026-11-23, and it appears up to 2026-12-04.
 So the Mac's app adds an ID to the end of the list each time Remote Control turns on for a session, and the last ID is the one in use.
-That the Windows app orders its list the same way, and that opening the last ID shows the session live on another computer, are unverified until a click on the Mac, on the tile of a PC session with more than one ID, opens it live.
+Two things are unverified: that the Windows app orders its list the same way, and that opening the last ID shows the session live on another computer.
+A click on the Mac on local main's tile, which opens its 2nd ID, settles both if it opens the session live.
 The 2026-12-03 test on the PC opened the first of the Mac's Plates session's 7 IDs, which the Mac's logs last show on 2026-11-17, so it most likely opened an archived copy too, but nobody checked there whether the session was live (unverified).
 What makes the app turn Remote Control on again for a session, and so add an ID, is unverified, since the lines around each `Remote control enabled` don't say; a restart of the app is one guess.
 Nobody recorded the version of the Windows app that wrote the PC session's list.
