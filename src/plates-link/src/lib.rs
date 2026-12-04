@@ -13,7 +13,12 @@ mod pair;
 mod tests;
 mod wire;
 
-use std::{path::PathBuf, thread, time::SystemTime};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::PathBuf,
+    thread,
+    time::SystemTime,
+};
 
 use serde::{Deserialize, Serialize};
 use tokio::sync::mpsc;
@@ -91,6 +96,13 @@ pub enum Event {
         peer: PeerId,
         id: String,
     },
+    /// You read the turn of one of this computer's sessions on `peer`: the turn the session took
+    /// its state at, `turned_at`, in milliseconds since 1970 on this computer's clock.
+    Read {
+        peer: PeerId,
+        id: String,
+        turned_at: u64,
+    },
     /// The unpaired copies of Plates that mDNS finds, with their names, while browsing.
     Nearby(Vec<(PeerId, String)>),
     /// On the computer you started a pairing on: the code to show, or how the pairing ended.
@@ -138,6 +150,7 @@ pub struct Request {
 #[derive(Debug)]
 enum Command {
     Publish(Vec<(String, serde_json::Value)>),
+    Reads(HashMap<PeerId, BTreeMap<String, u64>>),
     SetShown(PeerId, bool),
     Pair(PeerId),
     CancelPairing,
@@ -166,6 +179,13 @@ impl Link {
     /// what it last sent each peer and sends only the changes.
     pub fn publish(&self, sessions: Vec<(String, serde_json::Value)>) {
         self.send(Command::Publish(sessions));
+    }
+
+    /// The other computers' sessions whose turn you read here, by computer, each with the
+    /// `turned_at` the session took its state at, on its computer's clock. The link sends each
+    /// computer a `read` for each one it hasn't sent it yet.
+    pub fn reads(&self, reads: HashMap<PeerId, BTreeMap<String, u64>>) {
+        self.send(Command::Reads(reads));
     }
 
     /// This computer's "Show its sessions" switch for `peer`.

@@ -63,6 +63,10 @@ pub struct Shared {
     pub branch: Option<String>,
     #[serde(default)]
     pub tasks: Option<TaskList>,
+    /// Whether you read the turn on the sending computer: its session is done, or at your turn
+    /// after a look. A Plates that didn't send it reads as false.
+    #[serde(default)]
+    pub read: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,8 +102,8 @@ pub fn share(s: &Session, branch: Option<String>, tasks: Option<&TaskList>) -> V
         title: s.title(),
         app_id: s.app_id.clone(),
         parent: s.app_parent.clone(),
-        // A done turn is an unread one read on this computer, and a read stays on the computer
-        // you made it on, so the other computer hears of it as unread.
+        // A done turn is an unread one read on this computer. It goes as unread with `read`
+        // set, so a Plates from before 0.14.0, which doesn't know `read`, shows it unread.
         state: match s.state {
             SessionState::Done => SessionState::Unread,
             state => state,
@@ -150,6 +154,7 @@ pub fn share(s: &Session, branch: Option<String>, tasks: Option<&TaskList>) -> V
         control_ids: s.control_ids.clone(),
         branch,
         tasks: tasks.cloned(),
+        read: s.turn_read(),
     };
     serde_json::to_value(shared).unwrap_or(Value::Null)
 }

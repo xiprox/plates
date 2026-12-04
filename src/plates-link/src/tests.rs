@@ -308,6 +308,41 @@ async fn a_hello_before_the_first_publish_gets_every_session_it_sends() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_read_on_one_computer_reaches_the_computer_the_session_runs_on() {
+    let mac = side("MacBook Pro").await;
+    let pc = side("Living room PC").await;
+    pair_up(&mac, &pc).await;
+    let reads = |turned_at| {
+        std::collections::HashMap::from([(
+            pc.id(),
+            std::collections::BTreeMap::from([("s1".to_string(), turned_at)]),
+        )])
+    };
+    mac.link.reads(reads(5));
+    let mac_id = mac.id();
+    let read = pc
+        .until("the Mac's read", |e| match e {
+            Event::Read {
+                peer,
+                id,
+                turned_at,
+            } if *peer == mac_id => Some((id.clone(), *turned_at)),
+            _ => None,
+        })
+        .await;
+    assert_eq!(read, ("s1".to_string(), 5));
+    // A read of a later turn of the same session goes too.
+    mac.link.reads(reads(9));
+    let later = pc
+        .until("the Mac's next read", |e| match e {
+            Event::Read { turned_at, .. } => Some(*turned_at),
+            _ => None,
+        })
+        .await;
+    assert_eq!(later, 9);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_replaced_pairing_ends_under_its_own_serial() {
     let mac = side("MacBook Pro").await;
     let pc = side("Living room PC").await;

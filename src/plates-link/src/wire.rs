@@ -38,6 +38,13 @@ pub enum LinkMsg {
     Gone {
         id: String,
     },
+    /// The sender read the turn of one of the receiver's sessions: the turn the session took its
+    /// state at, `turned_at`, in milliseconds since 1970 on the receiver's clock. A Plates that
+    /// doesn't know it skips the line, as it skips any it can't read.
+    Read {
+        id: String,
+        turned_at: u64,
+    },
 }
 
 /// What `plates/pair/1` carries, both ways on one stream. The computer you start on is the
@@ -137,5 +144,11 @@ mod tests {
         assert_eq!(json, r#"{"type":"spake","msg":"ab"}"#);
         let json = serde_json::to_string(&LinkMsg::Gone { id: "s".into() }).unwrap();
         assert_eq!(json, r#"{"type":"gone","id":"s"}"#);
+        let json = serde_json::to_string(&LinkMsg::Read {
+            id: "s".into(),
+            turned_at: 5,
+        })
+        .unwrap();
+        assert_eq!(json, r#"{"type":"read","id":"s","turned_at":5}"#);
     }
 }

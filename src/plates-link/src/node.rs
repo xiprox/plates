@@ -134,6 +134,8 @@ struct Live {
     owed: bool,
     /// The sessions last sent, which the next publish is diffed against.
     sent: BTreeMap<String, serde_json::Value>,
+    /// The reads last sent, which the next change of the rack's reads is diffed against.
+    sent_reads: BTreeMap<String, u64>,
     tasks: Vec<JoinHandle<()>>,
 }
 
@@ -181,6 +183,9 @@ struct State {
     /// The sessions the rack last published, or `None` before its first publish, when this
     /// computer doesn't yet know its sessions and so can't send them.
     published: Option<BTreeMap<String, serde_json::Value>>,
+    /// Each paired computer's sessions whose turn you read here, each with the `turned_at` the
+    /// session took its state at on that computer's clock, as the rack last gave them.
+    reads: HashMap<EndpointId, BTreeMap<String, u64>>,
     /// The serial the next pairing this computer starts takes.
     next_pairing: u64,
     links: HashMap<EndpointId, Live>,
@@ -459,6 +464,15 @@ impl Node {
                     }
                 }
                 state.published = Some(published);
+            }
+            Command::Reads(reads) => {
+                state.reads = reads
+                    .into_iter()
+                    .filter_map(|(peer, reads)| Some((EndpointId::from_str(&peer).ok()?, reads)))
+                    .collect();
+                for (peer, live) in &mut state.links {
+                    send_reads(live, state.reads.get(peer));
+                }
             }
             Command::SetShown(peer, shown) => {
                 let Some(p) = state.paired.iter_mut().find(|p| p.id == peer) else {
@@ -875,6 +889,7 @@ impl Node {
             wants: false,
             owed: false,
             sent: BTreeMap::new(),
+            sent_reads: BTreeMap::new(),
             tasks,
         };
         live.send(self.hello(state.paired[i].shown));
@@ -909,6 +924,9 @@ impl Node {
                     (None, true) => live.owed = true,
                     (_, false) => live.sent.clear(),
                 }
+                if first {
+                    send_reads(live, state.reads.get(&peer));
+                }
                 if first && let Some(to) = path_state(&live.conn) {
                     self.set_state(state, peer, to);
                 }
@@ -923,6 +941,11 @@ impl Node {
                 session,
             }),
             LinkMsg::Gone { id } if shown => self.emit(Event::Gone { peer: hex, id }),
+            LinkMsg::Read { id, turned_at } => self.emit(Event::Read {
+                peer: hex,
+                id,
+                turned_at,
+            }),
             _ => {}
         }
     }
@@ -1021,6 +1044,22 @@ fn send_changes(live: &mut Live, published: &BTreeMap<String, serde_json::Value>
         }
     }
     live.sent = published.clone();
+}
+
+/// Sends `live` a `read` for each of its sessions whose read changed since it last got them. A
+/// read that goes, such as after you mark the tile unread, sends nothing, since an unread stays
+/// on the computer you marked it on.
+fn send_reads(live: &mut Live, reads: Option<&BTreeMap<String, u64>>) {
+    let reads = reads.cloned().unwrap_or_default();
+    for (id, &turned_at) in &reads {
+        if live.sent_reads.get(id) != Some(&turned_at) {
+            live.send(LinkMsg::Read {
+                id: id.clone(),
+                turned_at,
+            });
+        }
+    }
+    live.sent_reads = reads;
 }
 
 fn nearby_list(state: &State) -> Vec<(String, String)> {

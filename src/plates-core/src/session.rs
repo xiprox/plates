@@ -504,6 +504,11 @@ pub struct Session {
     /// When the session last changed state other than by your reading a turn, which the link
     /// sends, so a read on one computer doesn't count as a new turn on another.
     pub turned_at: SystemTime,
+    /// The `turned_at`, in milliseconds since 1970, of the last turn a `read` from another
+    /// computer read. That computer sends the same `read` again when a link opens if it never
+    /// heard that you read the turn here, and that read mustn't undo a turn you marked unread
+    /// here meanwhile.
+    pub link_read: Option<u64>,
     pub summary: Option<String>,
     /// Claude's last message in the turn, whole, for the hover card.
     pub message: Option<String>,
@@ -597,6 +602,20 @@ pub struct Remote {
     /// milliseconds since 1970 on that computer's clock. A message that changes neither is
     /// news about the same state, which leaves what you did to the tile here alone.
     pub sent: Option<(SessionState, u64)>,
+    /// The last turn the other computer said you read there, by when the session turned to it,
+    /// as `sent` gives it. That computer's read of a turn reads the tile here only once, so
+    /// marking the tile unread on either computer holds, and this computer sends no read back
+    /// for that turn.
+    pub read_there: Option<u64>,
+    /// The last turn you read here, by when the session turned to it, as `sent` gives it. The
+    /// other computer's word that you read that turn is this computer's own read coming back,
+    /// so it doesn't read again a tile you marked unread here meanwhile.
+    pub read_here: Option<u64>,
+    /// When this computer heard that the session's turn ended with a ping, which the tone rings
+    /// by. The ping's own time is on the other computer's clock, and its message reaches this
+    /// computer up to 1s after it, since that computer shares its sessions once a second, so a
+    /// tone timed by it would often miss the tick that rings for it.
+    pub ping_arrived: Option<SystemTime>,
 }
 
 /// One of the turn's tools in words, such as "Reading plan.md", and whether it failed.
@@ -620,6 +639,7 @@ impl Session {
             state: SessionState::New,
             state_since: now,
             turned_at: now,
+            link_read: None,
             summary: None,
             message: None,
             wrap_up: None,
@@ -711,6 +731,13 @@ impl Session {
     /// server names the file.
     pub fn list_key(&self) -> &str {
         self.app_id.as_deref().unwrap_or(&self.id)
+    }
+
+    /// Whether you read the session's turn: it's done, or at your turn after a look. The link
+    /// sends this, and the reads this computer sends for other computers' sessions use it too,
+    /// so the two agree.
+    pub fn turn_read(&self) -> bool {
+        self.state == SessionState::Done || (self.state == SessionState::YourTurn && self.read)
     }
 
     /// The title the Claude desktop app shows for the session, or else its custom title, or else

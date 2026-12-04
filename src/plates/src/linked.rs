@@ -3,7 +3,7 @@
 //! and runs the Paired computers page and the request tile that pairing puts on the rack.
 
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     path::{Path, PathBuf},
     time::{Duration, Instant, SystemTime},
 };
@@ -32,6 +32,8 @@ pub(crate) struct Linked {
     peers: Vec<Peer>,
     /// What the rack last shared, which it shares again only when it changes.
     published: Vec<(String, Value)>,
+    /// The other computers' sessions whose turn the rack last said you read here.
+    reads: HashMap<String, BTreeMap<String, u64>>,
     /// Each folder's branch, and when it was read.
     branches: HashMap<PathBuf, (Instant, Option<String>)>,
 }
@@ -91,6 +93,7 @@ impl RackView {
             link,
             peers: Vec::new(),
             published: Vec::new(),
+            reads: HashMap::new(),
             branches: HashMap::new(),
         });
         let task = cx.spawn(async move |this, cx| {
@@ -128,6 +131,13 @@ impl RackView {
         if shared != linked.published {
             linked.link.publish(shared.clone());
             linked.published = shared;
+        }
+        // A turn you read here is read on the computer the session runs on too (user,
+        // 2026-12-04).
+        let reads = self.rack.reads_for_others();
+        if reads != linked.reads {
+            linked.link.reads(reads.clone());
+            linked.reads = reads;
         }
         let counts = self.remote_counts();
         self.computers.update_in_place(|c| c.counts = counts);
@@ -197,6 +207,9 @@ impl RackView {
                 }
             }
             Event::Gone { peer, id } => rack_changed |= self.rack.forget_remote(&peer, &id),
+            Event::Read { id, turned_at, .. } => {
+                rack_changed |= self.rack.read_elsewhere(&id, turned_at, now);
+            }
             Event::Nearby(nearby) => self.computers.update_in_place(|c| c.nearby = nearby),
             Event::Pairing(Pairing::Code { peer, code, serial }) => {
                 self.computers.update_in_place(|c| {

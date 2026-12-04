@@ -20,7 +20,7 @@ Decides:     What a remote tile shows and does, the remote badge and list, pinni
 
 Each copy of Plates sends its sessions to the copies on the computers you paired it with, over the iroh link [decision 005](../../decisions/005-share-sessions-between-computers.md) chose, and each rack counts the ones off its rack in a badge in its grip band, which opens a list you pin or open sessions from.
 In this document, a remote session is one that runs on another computer, the remote badge is the grip band's badge for remote sessions, the remote list is the list it opens, and a remote tile is the tile of a remote session on this computer's rack, either one you pinned or one visiting, as a session you open from the remote list does until you open another ([Remote tiles](#remote-tiles)).
-Clicking a remote tile opens the session in this computer's Claude desktop app through Remote Control (measured on Windows, unverified on macOS, as [Remote tiles](#remote-tiles) says), and the rest of what you do to the tile, such as pinning it or setting its timer, stays on this computer (user, 2026-12-02 and 2026-12-03).
+Clicking a remote tile opens the session in this computer's Claude desktop app through Remote Control (measured on Windows, unverified on macOS, as [Remote tiles](#remote-tiles) says), a turn you read on either computer is read on both, and the rest of what you do to the tile, such as pinning it or setting its timer, stays on this computer (user, 2026-12-02 to 2026-12-04).
 You pair two computers by clicking Pair on one and typing the 4-digit code it shows on the other (user, 2026-12-03).
 The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC, and the images in [mockups/](mockups/) draw each screen.
 
@@ -49,6 +49,10 @@ The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC
   Opening another session in the Claude desktop app itself leaves the visiting tile on the rack, and so does clicking one of your own tiles, which opens no session.
   The list's pin, or "Pin" in the visiting tile's menu, keeps it as a pinned one.
 - A remote tile goes in the place [01-core](../core/01-core.md#tiles) gives a new session's tile, with the summary line, timer, tone, hover card, pull request chip, and task list [02-tiles](../rack/02-tiles.md) gives a local session's tile.
+  A turn that ended with a ping rings the tone at this computer's first tick after the session's message arrives, rather than by the ping's own time, which is on the other computer's clock (user, 2026-12-04).
+  Each 1s tick here rings for pings timed since the tick before it (read in `src/plates/src/rack_view.rs`, `RackView::tick`, and `src/plates-core/src/rack.rs`, `Rack::pinged_between`).
+  The other computer sends its sessions once a second, so a ping arrives up to about 1s after its own time, and if a tick ran here in between, about half the time, a tone timed by the ping would never ring.
+  A ping in the `sessions` message a link opens with rings nothing, since it can be hours old.
   A session you pin starts with no timer, since a timer that ran while it was off the rack would ring the moment you pinned it.
 - A remote tile's marker is a diamond with rounded corners where a local session's tile has a dot, in the dot's colors, filled where the dot is filled and outlined where it's a ring (user, 2026-12-03).
   So the marker column, and the docked strip, which shows markers alone, tell remote sessions apart, as a square tells your own tiles apart.
@@ -69,8 +73,10 @@ The examples pair a Mac named MacBook Pro with a Windows PC named Living room PC
   A visiting tile's menu ends in "Pin" and then "Dismiss", and Dismiss, or a swipe, sends it back to the remote list with no Undo, since the list opens it again in one click.
   The rack's New session, and the hotkey, start a session on this computer (user, 2026-12-03).
 - Unpin, or a swipe on a pinned tile, takes the tile off the rack and back into the remote list, stops its timer, and leaves an Undo row that starts with "Unpinned", as Dismiss leaves one that starts with "Dismissed" (user, 2026-12-03).
-- Pinning, snoozing, setting a timer, and marking a turn read or unread change this computer's rack only, and each rack gives a remote tile a place of its own (user, 2026-12-02 and 2026-12-03).
-  So a turn you read on the PC stays unread on the Mac until you click its tile there.
+- Pinning, snoozing, and setting a timer change this computer's rack only, and each rack gives a remote tile a place of its own (user, 2026-12-02 and 2026-12-03).
+- A turn you read on either computer is read on both (user, 2026-12-04).
+  So when you read one of the PC's unread turns on the PC, its tile on the Mac shows the turn read, as a click on it there would, and it stops counting toward the dot on the Mac's remote badge.
+  A computer reads a turn the first time the other says you read it, and not on later messages about that turn, so a turn you mark unread stays unread on the computer you marked it on until the session's next turn.
 - The other computer sends each session's parent, so a sub-session you pin sits under its parent's tile if you've pinned the parent, as [02-tiles](../rack/02-tiles.md#layout) says, and where a new session's tile goes if you haven't.
   Pinning the parent later moves the sub-session under it, and unpinning a parent takes its pinned sub-sessions off with it.
 - A remote tile ends and clears as a local one does ([02-tiles](../rack/02-tiles.md#session-tiles)), and an ended session you haven't pinned leaves the remote list when its tile would have cleared.
@@ -186,8 +192,14 @@ To pair the Mac with Living room PC:
 | `sessions` | after a `hello` that wants sessions | every session the sender has |
 | `session` | when one session changes, while the other wants sessions | that session |
 | `gone` | when the sender stops having a session | the session's ID |
+| `read` | when you read, on the sender, the turn of a session that runs on the receiver | the session's ID, and `turned_at`: when the session took its state on the receiver, such as when Claude finished the turn, in milliseconds since 1970 on the receiver's clock |
 
-- A session in a message holds what its tile shows: its ID, parent, Remote Control IDs, title, state and when it started, summary line, last turn's message, wrap-up, background tasks, pull request, folder and branch, and task list.
+- A session in a message holds what its tile shows: its ID, parent, Remote Control IDs, title, state and when it started, summary line, last turn's message, wrap-up, background tasks, pull request, folder and branch, task list, whether its turn ended with a ping, and `read`, which says whether you read its turn on the sender.
+- A sender sends a turn you read, which its rack shows done, with the state unread and the `read` field true, so a copy from before 0.14.0, which ignores the field, shows it unread.
+  Each copy skips a line it can't parse, so a copy from before 0.14.0 skips `read` messages and stays linked.
+- The receiver of a `read` message reads the turn only if its own `turned_at` for the session matches, so a `read` that arrives after the session's next turn reads nothing.
+  It reads each turn for the first `read` only, and saves which turn that was, so the same `read` sent again as a link opens doesn't undo a turn you marked unread since.
+- A sender also sends `read` after the receiver's first `hello` on each link, for each turn you read that the receiver hasn't sent with its `read` field true, so a read you made while the link was closed arrives when it opens.
 - A sender sends every session it has, those it dismissed included, since a dismissal stays on the computer you made it on.
 - How many bytes a link sends in a day is unmeasured ([decision 005](../../decisions/005-share-sessions-between-computers.md)).
 
@@ -196,6 +208,8 @@ To pair the Mac with Living room PC:
 - In Plates' data folder, `link.key` holds the secret key, and `paired.json` holds each paired computer's endpoint ID, name, and "Show its sessions" switch.
 - Remote sessions go to `sessions.json` with the local ones, each with its computer's endpoint ID and `pinned`, true only for a session you pinned, so after a restart the pinned ones keep their places and timers, a visiting one waits in the remote list, and the remote badge counts it with the rest ([01-core](../core/01-core.md#saving)).
   Until their link opens, they show as unreachable since the time Plates started.
+  Each also keeps `sent`, the state the other computer last sent and its `turned_at`, `read_there`, the `turned_at` of the last turn that computer said you read there, and `read_here`, the `turned_at` of the last turn you read here, so a turn you read or marked unread here stays that way when the other computer sends it again after a restart.
+- Each session in `sessions.json`, local or remote, keeps its `turned_at`, so after a restart of the computer it runs on, a turn you read there doesn't reach the other computer as a new turn.
 - `settings.json` holds the relay as `relay`, which Plates reads when it starts, and you change by editing `settings.json` while Plates is closed ([decision 005](../../decisions/005-share-sessions-between-computers.md)):
   - Missing, the endpoint uses `presets::N0` as it comes, with n0's relays.
   - A relay's URL, such as `"https://relay.example.com"`, is parsed as a `RelayUrl`, `url`, and adds `relay_mode(RelayMode::Custom(RelayMap::from(url)))` to the build, so the link uses your relay (read in iroh 1.5.0, `src/endpoint.rs`, `Builder::relay_mode` and `RelayMode`, and iroh-relay 1.5.0, `src/relay_map.rs`, `From<RelayUrl> for RelayMap`).

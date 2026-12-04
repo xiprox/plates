@@ -146,6 +146,14 @@ struct SavedSession {
     state: SessionState,
     /// Milliseconds since 1970, as `rack.json` writes its times.
     state_since: u64,
+    /// When the session took its state other than by your reading it, which the link sends, so
+    /// a restart doesn't make a turn you read look like a new one to the other computer. A file
+    /// without it, such as one an older Plates wrote, counts `state_since`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    turned_at: Option<u64>,
+    /// The `turned_at` of the last turn a `read` from another computer read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    link_read: Option<u64>,
     summary: Option<String>,
     /// A file without these, such as one an older Plates wrote, loads with them empty.
     #[serde(default)]
@@ -190,6 +198,20 @@ struct SavedRemote {
     /// only the sessions that were on the rack.
     #[serde(default = "pinned_before")]
     pinned: bool,
+    /// The state the other computer last sent, and when the session turned to it on that
+    /// computer's clock, so its first message after a restart, about the same turn, leaves what
+    /// you did to the tile here alone. A file without it reads that message as news.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    sent: Option<(SessionState, u64)>,
+    /// The last turn the other computer said you read there, so after a restart its next
+    /// message about that turn doesn't read again a tile you marked unread here, and this
+    /// computer doesn't send that read back.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    read_there: Option<u64>,
+    /// The last turn you read here, so after a restart the other computer's word that you read
+    /// it doesn't read again a tile you marked unread here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    read_here: Option<u64>,
 }
 
 fn pinned_before() -> bool {
@@ -233,6 +255,8 @@ pub fn save_sessions(rack: &Rack, path: &Path) -> io::Result<()> {
                 first_prompt: s.first_prompt.clone(),
                 state: s.state,
                 state_since: ms(s.state_since),
+                turned_at: Some(ms(s.turned_at)),
+                link_read: s.link_read,
                 summary: s.summary.clone(),
                 message: s.message.clone(),
                 wrap_up: s.wrap_up.clone(),
@@ -254,6 +278,9 @@ pub fn save_sessions(rack: &Rack, path: &Path) -> io::Result<()> {
                     branch: r.branch.clone(),
                     tasks: r.tasks.clone(),
                     pinned,
+                    sent: r.sent,
+                    read_there: r.read_there,
+                    read_here: r.read_here,
                 }),
             })
         })
@@ -290,6 +317,8 @@ pub fn load_sessions(rack: &mut Rack, path: &Path, now: SystemTime) -> io::Resul
         session.custom_title = s.custom_title;
         session.first_prompt = s.first_prompt;
         session.state = s.state;
+        session.turned_at = s.turned_at.map_or(session.state_since, time);
+        session.link_read = s.link_read;
         session.summary = s.summary;
         session.message = s.message;
         session.wrap_up = s.wrap_up;
@@ -314,7 +343,10 @@ pub fn load_sessions(rack: &mut Rack, path: &Path, now: SystemTime) -> io::Resul
                 branch: r.branch,
                 tasks: r.tasks,
                 unreachable_since: Some(now),
-                sent: None,
+                sent: r.sent,
+                read_there: r.read_there,
+                read_here: r.read_here,
+                ping_arrived: None,
             });
         }
         session.refresh_line(now);
@@ -331,7 +363,7 @@ pub fn load_sessions(rack: &mut Rack, path: &Path, now: SystemTime) -> io::Resul
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::session::SessionEvent;
+    use crate::{Tile, remote::Shared, session::SessionEvent};
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     // A folder of the test's own under the OS's temporary folder, emptied first.
@@ -510,5 +542,116 @@ mod tests {
         assert_eq!(s.line.as_deref(), Some("Reading schema.sql"));
         assert_eq!(s.control_ids, ["session_01abc"]);
         assert_eq!(loaded.local_sessions().count(), 0);
+    }
+
+    #[test]
+    fn a_turn_you_read_keeps_the_time_it_turned_through_a_restart() {
+        let dir = folder("turned-at");
+        let path = dir.join("sessions.json");
+        let at = |s: u64| UNIX_EPOCH + Duration::from_secs(1_800_000_000 + s);
+        let mut rack = Rack::new();
+        let work = Path::new("C:\\work");
+        let prompt = SessionEvent::PromptSubmitted {
+            title: None,
+            prompt: Some("Go".into()),
+        };
+        let id = rack.apply("a", work, prompt, at(0));
+        let wrapped = SessionEvent::WrappedUp(WrapUp {
+            recap: Some("Built it.".into()),
+            ..WrapUp::default()
+        });
+        rack.apply("a", work, wrapped, at(4));
+        let ended = SessionEvent::TurnEnded {
+            last_message: Some("All pushed.".into()),
+            background: Vec::new(),
+        };
+        rack.apply("a", work, ended, at(5));
+        let s = rack.tile(id).unwrap().session().unwrap();
+        assert_eq!(s.state, SessionState::Unread);
+        let turned = s.turned_at;
+        assert!(
+            rack.mark_read(id, at(9)),
+            "reading it moves when it changed state"
+        );
+        save_sessions(&rack, &path).unwrap();
+
+        let mut loaded = Rack::new();
+        load_sessions(&mut loaded, &path, at(60)).unwrap();
+        let s = loaded.local_sessions().next().unwrap();
+        assert_eq!(s.turned_at, turned, "the other computer sees the same turn");
+    }
+
+    #[test]
+    fn a_remote_tile_keeps_its_reads_through_a_restart() {
+        let dir = folder("remote-reads");
+        let path = dir.join("sessions.json");
+        let at = |s: u64| UNIX_EPOCH + Duration::from_secs(1_800_000_000 + s);
+        let mut session = Session::new("a", Path::new("C:\\work"), at(0));
+        session.state = SessionState::Unread;
+        session.state_since = at(5);
+        session.turned_at = at(5);
+        let unread = crate::remote::read(&crate::remote::share(&session, None, None)).unwrap();
+        let mut rack = Rack::new();
+        let a = rack.mirror("pc", "PC", unread.clone(), at(5)).unwrap();
+        rack.pin(a, at(5));
+        let b = rack
+            .mirror(
+                "pc",
+                "PC",
+                Shared {
+                    id: "b".into(),
+                    ..unread.clone()
+                },
+                at(5),
+            )
+            .unwrap();
+        rack.pin(b, at(5));
+        // You read one turn here while the link was closed, and the other there.
+        assert!(rack.mark_read(a, at(6)));
+        rack.mirror(
+            "pc",
+            "PC",
+            Shared {
+                id: "b".into(),
+                read: true,
+                ..unread.clone()
+            },
+            at(7),
+        );
+        assert!(rack.mark_unread(b, at(8)));
+        save_sessions(&rack, &path).unwrap();
+
+        let mut loaded = Rack::new();
+        load_sessions(&mut loaded, &path, at(60)).unwrap();
+        // The other computer sends both again as the link opens.
+        loaded.mirror("pc", "PC", unread.clone(), at(61));
+        loaded.mirror(
+            "pc",
+            "PC",
+            Shared {
+                id: "b".into(),
+                read: true,
+                ..unread
+            },
+            at(61),
+        );
+        let state = |id: &str| {
+            loaded
+                .tiles()
+                .iter()
+                .filter_map(Tile::session)
+                .find(|s| s.remote.as_ref().is_some_and(|r| r.id == id))
+                .map(|s| s.state)
+        };
+        assert_eq!(state("a"), Some(SessionState::Done), "your read here holds");
+        assert_eq!(
+            state("b"),
+            Some(SessionState::Unread),
+            "your unread here holds"
+        );
+        assert!(
+            loaded.reads_for_others()["pc"].contains_key("a"),
+            "your read here still goes to the other computer"
+        );
     }
 }

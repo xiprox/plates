@@ -2,6 +2,7 @@
 //! them.
 
 use std::{
+    collections::{BTreeMap, HashMap},
     path::Path,
     time::{Duration, SystemTime},
 };
@@ -30,6 +31,20 @@ fn look(s: &mut Session, timer: &mut Timer) -> bool {
         timer.stop();
     }
     true
+}
+
+/// Reads a session's turn, as a click on its tile does: an unread turn is done, and your turn
+/// stays your turn, since it still waits for your reply. It returns whether the session changed.
+fn read_turn(s: &mut Session, timer: &mut Timer, now: SystemTime) -> bool {
+    match s.state {
+        SessionState::Unread => {
+            s.state = SessionState::Done;
+            s.state_since = now;
+            true
+        }
+        SessionState::YourTurn => look(s, timer),
+        _ => false,
+    }
 }
 
 /// Whether a tile off the rack is snoozed: it waits for a reminder for later, rather than for its
@@ -709,7 +724,11 @@ impl Rack {
                         && !s.read
                         && s.pinged_at == Some(s.state_since)
                 })
-                .and_then(|s| s.pinged_at)
+                // A ping from another computer rings when its message arrived here.
+                .and_then(|s| match &s.remote {
+                    Some(r) => r.ping_arrived,
+                    None => s.pinged_at,
+                })
                 .is_some_and(|at| after < at && at <= by)
         })
     }
@@ -1156,6 +1175,19 @@ impl Rack {
         shared: Shared,
         now: SystemTime,
     ) -> Option<TileId> {
+        self.take_in(computer, name, shared, false, now)
+    }
+
+    /// `mirror`, for one session of a `sessions` message when `catching_up`, which the other
+    /// computer sends as a link opens, with every session at once.
+    fn take_in(
+        &mut self,
+        computer: &str,
+        name: &str,
+        shared: Shared,
+        catching_up: bool,
+        now: SystemTime,
+    ) -> Option<TileId> {
         let key = remote::tile_id(computer, &shared.id);
         let prefixed = |id: &Option<String>| id.as_deref().map(|id| remote::tile_id(computer, id));
         let place = match self.place_of(&key) {
@@ -1173,6 +1205,9 @@ impl Rack {
                     tasks: None,
                     unreachable_since: None,
                     sent: None,
+                    read_there: None,
+                    read_here: None,
+                    ping_arrived: None,
                 });
                 // A session from another computer waits off the rack, in the remote list,
                 // until you pin it (user, 2026-12-03).
@@ -1214,6 +1249,22 @@ impl Rack {
                 s.pinged_at = Some(s.state_since);
             }
         }
+        // A turn you read on either computer is read on both (user, 2026-12-04). The other
+        // computer's read of a turn reads the tile once, so a tile you mark unread here stays
+        // unread through news about that turn.
+        // A read that comes back for a turn you read here reads nothing either, since it's
+        // your own read.
+        let read_before = s
+            .remote
+            .as_ref()
+            .is_some_and(|r| r.read_there == Some(turned) || r.read_here == Some(turned));
+        if shared.read && !read_before {
+            read_turn(s, &mut tile.timer, now);
+        }
+        // The sessions that arrive as a link opens, and the first message a tile hears of its
+        // session, such as after an upgrade from a file without `sent`, can carry a ping from
+        // hours ago, so they ring nothing.
+        let live = !catching_up && s.remote.as_ref().is_some_and(|r| r.sent.is_some());
         s.folder = shared.folder.clone();
         s.app_title = Some(shared.title.clone());
         s.app_id = prefixed(&shared.app_id);
@@ -1236,10 +1287,17 @@ impl Rack {
             r.tasks = shared.tasks.clone();
             r.unreachable_since = None;
             r.sent = Some(sent);
+            if shared.read {
+                r.read_there = Some(turned);
+            }
+            if changed {
+                r.ping_arrived = (shared.pinged && live).then_some(now);
+            }
         }
         let id = tile.id;
         let state = shared.state;
         let needs_you = changed
+            && !shared.read
             && matches!(
                 state,
                 SessionState::NeedsApproval | SessionState::YourTurn | SessionState::Unread
@@ -1401,7 +1459,7 @@ impl Rack {
     ) {
         let keep: Vec<String> = sessions.iter().map(|s| s.id.clone()).collect();
         for shared in sessions {
-            self.mirror(computer, name, shared, now);
+            self.take_in(computer, name, shared, true, now);
         }
         let gone = |t: &Tile| {
             t.session()
@@ -1480,21 +1538,67 @@ impl Rack {
         let Body::Session(s) = &mut tile.body else {
             return false;
         };
-        match s.state {
-            SessionState::Unread => {
-                s.state = SessionState::Done;
-                s.state_since = now;
-            }
-            // Your turn stays your turn, since it still waits for your reply.
-            SessionState::YourTurn => {
-                if !look(s, &mut tile.timer) {
-                    return false;
-                }
-            }
-            _ => return false,
+        if !read_turn(s, &mut tile.timer, now) {
+            return false;
+        }
+        if let Some(r) = &mut s.remote {
+            r.read_here = r.sent.map(|(_, turned)| turned);
         }
         tile.refresh_need(now);
         true
+    }
+
+    /// Reads the turn of one of this computer's sessions that you read on another computer, the
+    /// one the session turned to at `turned_at`, in milliseconds since 1970 on this computer's
+    /// clock. A read of an earlier turn reads nothing. It returns whether the session changed,
+    /// its record of the read included, so the caller saves it.
+    pub fn read_elsewhere(&mut self, session_id: &str, turned_at: u64, now: SystemTime) -> bool {
+        let tile = match self.place_of(session_id) {
+            Some(Place::Shown(i)) => &mut self.tiles[i],
+            Some(Place::Hidden(i)) => &mut self.hidden[i],
+            _ => return false,
+        };
+        let Body::Session(s) = &mut tile.body else {
+            return false;
+        };
+        // A second `read` of the same turn is the other computer sending it again as a link
+        // opens, and it mustn't undo a turn you marked unread here since the first.
+        if s.remote.is_some()
+            || remote::ms(s.turned_at) != turned_at
+            || s.link_read == Some(turned_at)
+        {
+            return false;
+        }
+        s.link_read = Some(turned_at);
+        if read_turn(s, &mut tile.timer, now) {
+            tile.refresh_need(now);
+        }
+        true
+    }
+
+    /// The other computers' sessions whose turn you read here and that computer hasn't said you
+    /// read there, by computer, each with when the session turned to its state on that computer's
+    /// clock, for the link to send each computer.
+    pub fn reads_for_others(&self) -> HashMap<String, BTreeMap<String, u64>> {
+        let mut reads: HashMap<String, BTreeMap<String, u64>> = HashMap::new();
+        let all = self.tiles.iter().chain(&self.hidden).chain(&self.off);
+        for s in all.filter_map(Tile::session) {
+            let Some(r) = &s.remote else {
+                continue;
+            };
+            // A turn the other computer said you read there needs no read from here, and
+            // sending one would undo marking it unread there.
+            if let Some((_, turned)) = r.sent
+                && s.turn_read()
+                && r.read_there != Some(turned)
+            {
+                reads
+                    .entry(r.computer.clone())
+                    .or_default()
+                    .insert(r.id.clone(), turned);
+            }
+        }
+        reads
     }
 
     /// Marks a finished session's turn unread again, so it needs you as it did before you read
@@ -3847,6 +3951,14 @@ mod tests {
             control_ids: vec!["session_01abc".into()],
             branch: Some("main".into()),
             tasks: None,
+            read: false,
+        }
+    }
+
+    fn read_there(shared: Shared) -> Shared {
+        Shared {
+            read: true,
+            ..shared
         }
     }
 
@@ -4095,14 +4207,192 @@ mod tests {
     }
 
     #[test]
-    fn a_turn_read_on_its_own_computer_arrives_unread() {
+    fn a_turn_read_on_its_own_computer_arrives_unread_and_read() {
         let mut s = Session::new("a", Path::new(FOLDER), at(0));
         let mut timer = Timer::Idle;
         enter(&mut s, &mut timer, SessionState::Unread, at(5));
+        let sent = remote::read(&remote::share(&s, None, None)).unwrap();
+        assert!(!sent.read);
         enter(&mut s, &mut timer, SessionState::Done, at(9));
         let sent = remote::read(&remote::share(&s, None, None)).unwrap();
-        assert_eq!(sent.state, SessionState::Unread);
+        assert_eq!(
+            sent.state,
+            SessionState::Unread,
+            "a Plates that doesn't know `read` shows it unread"
+        );
+        assert!(sent.read);
         assert_eq!(sent.turned_at, crate::store::ms(at(5)));
+    }
+
+    #[test]
+    fn a_turn_read_on_the_other_computer_is_read_here_once() {
+        let mut rack = Rack::new();
+        let id = pinned(&mut rack, "pc", shared("a", SessionState::Unread, 5), 5);
+        assert_eq!(rack.tile(id).unwrap().need, Some((Need::Unread, at(5))));
+        rack.mirror(
+            "pc",
+            "PC",
+            read_there(shared("a", SessionState::Unread, 5)),
+            at(6),
+        );
+        let t = rack.tile(id).unwrap();
+        assert_eq!(t.session().unwrap().state, SessionState::Done);
+        assert_eq!(t.need, None);
+        assert!(
+            rack.reads_for_others().is_empty(),
+            "the other computer read it, so there's nothing to tell it"
+        );
+
+        // Marking it unread here holds through news about the same read turn.
+        assert!(rack.mark_unread(id, at(7)));
+        rack.mirror(
+            "pc",
+            "PC",
+            read_there(shared("a", SessionState::Unread, 5)),
+            at(8),
+        );
+        assert_eq!(session(&rack, id).state, SessionState::Unread);
+
+        // Your turn, read there, stays your turn here, read, with its timer stopped.
+        rack.mirror("pc", "PC", shared("a", SessionState::YourTurn, 9), at(9));
+        assert!(rack.tile(id).unwrap().timer.is_running());
+        rack.mirror(
+            "pc",
+            "PC",
+            read_there(shared("a", SessionState::YourTurn, 9)),
+            at(10),
+        );
+        let t = rack.tile(id).unwrap();
+        assert!(t.session().unwrap().read);
+        assert!(!t.timer.is_running());
+
+        // A turn that arrives read needs nothing, so a dismissed tile stays dismissed.
+        rack.remove(id, at(11)).unwrap();
+        rack.mirror(
+            "pc",
+            "PC",
+            read_there(shared("a", SessionState::Unread, 12)),
+            at(12),
+        );
+        assert!(rack.tiles().is_empty());
+    }
+
+    #[test]
+    fn a_ping_from_another_computer_rings_when_it_arrives() {
+        let mut rack = Rack::new();
+        let pinged = |since| Shared {
+            pinged: true,
+            ..shared("a", SessionState::YourTurn, since)
+        };
+        // The ping happened at 5s on the other computer's clock and arrived here at 7s.
+        let id = pinned(&mut rack, "pc", shared("a", SessionState::Working, 1), 1);
+        rack.mirror("pc", "PC", pinged(5), at(7));
+        assert!(rack.pinged_between(at(6), at(7)));
+        assert!(!rack.pinged_between(at(4), at(6)));
+        // News about the same turn doesn't ring it again.
+        rack.mirror("pc", "PC", pinged(5), at(9));
+        assert!(!rack.pinged_between(at(8), at(9)));
+        // A ping you read there rings nothing here.
+        rack.mirror("pc", "PC", read_there(pinged(10)), at(11));
+        assert!(!rack.pinged_between(at(10), at(11)));
+        // A ping in the sessions that arrive as the link opens again can be hours old, and
+        // rings nothing. The link says the computer is back before they arrive.
+        rack.set_unreachable("pc", Some(at(11)));
+        rack.set_unreachable("pc", None);
+        rack.mirror_all("pc", "PC", vec![pinged(12)], at(12));
+        assert!(!rack.pinged_between(at(11), at(12)));
+        // An unpinned session's ping rings nothing either.
+        rack.remove(id, at(12)).unwrap();
+        rack.mirror("pc", "PC", pinged(13), at(13));
+        assert!(!rack.pinged_between(at(12), at(13)));
+    }
+
+    #[test]
+    fn your_read_coming_back_from_the_other_computer_leaves_an_unread_alone() {
+        let mut rack = Rack::new();
+        let id = pinned(&mut rack, "pc", shared("a", SessionState::Unread, 5), 5);
+        assert!(rack.mark_read(id, at(6)));
+        assert!(rack.mark_unread(id, at(7)));
+        // The other computer took the read you sent and says so.
+        rack.mirror(
+            "pc",
+            "PC",
+            read_there(shared("a", SessionState::Unread, 5)),
+            at(8),
+        );
+        assert_eq!(session(&rack, id).state, SessionState::Unread);
+    }
+
+    #[test]
+    fn a_read_sent_again_as_a_link_opens_leaves_an_unread_alone() {
+        let mut rack = Rack::new();
+        let id = apply(&mut rack, "a", prompt("Go"), 0);
+        apply(&mut rack, "a", wrapped(false), 1);
+        apply(&mut rack, "a", stop("All pushed."), 2);
+        let turned = crate::store::ms(session(&rack, id).turned_at);
+        assert!(rack.read_elsewhere("a", turned, at(3)));
+        assert!(rack.mark_unread(id, at(4)));
+        rack.read_elsewhere("a", turned, at(5));
+        assert_eq!(session(&rack, id).state, SessionState::Unread);
+    }
+
+    #[test]
+    fn a_turn_you_read_here_is_sent_to_the_computer_it_runs_on() {
+        let mut rack = Rack::new();
+        let id = pinned(&mut rack, "pc", shared("a", SessionState::Unread, 5), 5);
+        pinned(&mut rack, "pc", shared("b", SessionState::Unread, 5), 5);
+        assert!(rack.reads_for_others().is_empty());
+        assert!(rack.mark_read(id, at(6)));
+        let turned = 1_800_000_000_000 + 5 * 1000;
+        let reads = rack.reads_for_others();
+        assert_eq!(reads.len(), 1);
+        assert_eq!(
+            reads["pc"].iter().collect::<Vec<_>>(),
+            [(&"a".to_string(), &turned)]
+        );
+
+        // Once the other computer says it read the turn too, the read goes from the list.
+        rack.mirror(
+            "pc",
+            "PC",
+            read_there(shared("a", SessionState::Unread, 5)),
+            at(7),
+        );
+        assert!(rack.reads_for_others().is_empty());
+        // Marking the turn unread there sends no read back to undo it.
+        rack.mirror("pc", "PC", shared("a", SessionState::Unread, 5), at(8));
+        assert_eq!(session(&rack, id).state, SessionState::Done);
+        assert!(rack.reads_for_others().is_empty());
+        // A later turn you read here is sent.
+        rack.mirror("pc", "PC", shared("a", SessionState::Unread, 9), at(9));
+        assert!(rack.mark_read(id, at(10)));
+        assert_eq!(
+            rack.reads_for_others()["pc"]["a"],
+            1_800_000_000_000 + 9 * 1000
+        );
+    }
+
+    #[test]
+    fn a_read_from_the_other_computer_reads_only_the_turn_it_saw() {
+        let mut rack = Rack::new();
+        let id = apply(&mut rack, "a", prompt("Go"), 0);
+        apply(&mut rack, "a", wrapped(false), 1);
+        apply(&mut rack, "a", stop("All pushed."), 2);
+        let turned = crate::store::ms(session(&rack, id).turned_at);
+        assert!(
+            !rack.read_elsewhere("a", turned - 1, at(3)),
+            "an earlier turn's read"
+        );
+        assert_eq!(session(&rack, id).state, SessionState::Unread);
+        assert!(rack.read_elsewhere("a", turned, at(3)));
+        let t = rack.tile(id).unwrap();
+        assert_eq!(t.session().unwrap().state, SessionState::Done);
+        assert_eq!(t.need, None);
+        assert!(
+            !rack.read_elsewhere("a", turned, at(4)),
+            "it's read already"
+        );
+        assert!(!rack.read_elsewhere("b", turned, at(4)));
     }
 
     #[test]
