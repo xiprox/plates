@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.1](https://github.com/xiprox/plates/compare/v0.13.0...v0.13.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* clicking a session from another computer opens it live, not an archived copy ([c54fc0c](https://github.com/xiprox/plates/commit/c54fc0c6bab58b0ba3978357982aa5321f8c485d))
+
 ## [0.13.0](https://github.com/xiprox/plates/compare/v0.12.0...v0.13.0) (2026-12-03)
 
 
