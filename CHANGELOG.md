@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.14.0](https://github.com/xiprox/plates/compare/v0.13.1...v0.14.0) (2026-12-04)
+
+
+### Features
+
+* a turn you read on one computer is read on the other ([6551dce](https://github.com/xiprox/plates/commit/6551dce85d70f15ccdd64f98596462c81bae7dbc))
+
+
+### Bug Fixes
+
+* a ping from a session on another computer rings the tone every time ([6551dce](https://github.com/xiprox/plates/commit/6551dce85d70f15ccdd64f98596462c81bae7dbc))
+
 ## [0.13.1](https://github.com/xiprox/plates/compare/v0.13.0...v0.13.1) (2026-12-04)
 
 
