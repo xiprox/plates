@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.1](https://github.com/xiprox/plates/compare/v0.14.0...v0.14.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* a session you nest under another in the Claude app joins that session's family on the rack ([9a03c90](https://github.com/xiprox/plates/commit/9a03c90a1c2fec27fd07e38ee70b07ac21fc6657))
+
 ## [0.14.0](https://github.com/xiprox/plates/compare/v0.13.1...v0.14.0) (2026-12-04)
 
 
