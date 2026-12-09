@@ -1778,29 +1778,47 @@ impl Rack {
     }
 
     /// Takes a tile off the rack until `until`, a reminder for later, runs out, or until you wake
-    /// it from the list of snoozed tiles. It returns whether a tile was snoozed.
+    /// it from the list of snoozed tiles. A session's sub-sessions, nested under its tile, go with
+    /// it until the same time, as they go when you dismiss it (user, 2026-12-09). It returns
+    /// whether a tile was snoozed.
     pub fn snooze(&mut self, id: TileId, until: Timer, now: SystemTime) -> bool {
         let Some(index) = self.tiles.iter().position(|t| t.id == id) else {
             return false;
         };
-        let mut tile = self.tiles.remove(index);
-        tile.timer = until.at(now);
-        tile.need = None;
-        take_in_hand(&mut tile);
-        self.hidden.push(tile);
+        let end = self.family_end(index);
+        let timer = until.at(now);
+        // The parent goes in first, so at their time it comes back first and each sub-session
+        // finds it to go under.
+        let family: Vec<Tile> = self.tiles.drain(index..end).collect();
+        for mut tile in family {
+            tile.timer = timer;
+            tile.need = None;
+            take_in_hand(&mut tile);
+            self.hidden.push(tile);
+        }
         true
     }
 
-    /// Brings a snoozed tile back before its time, as it stands now, with no timer. It returns
-    /// whether a tile came back.
+    /// Brings a snoozed tile back before its time, as it stands now, with no timer, and a session
+    /// with its snoozed sub-sessions under it. It returns whether a tile came back.
     pub fn wake(&mut self, id: TileId, now: SystemTime) -> bool {
         let Some(index) = self.hidden.iter().position(|t| t.id == id && snoozed(t)) else {
             return false;
         };
+        let family = self.family_off(&self.hidden[index], snoozed);
         let mut tile = self.hidden.remove(index);
         tile.timer = Timer::Idle;
         tile.refresh_need(now);
         self.show(tile);
+        // Each sub-session comes back after its parent, which came back before it.
+        for sub in family {
+            if let Some(i) = self.hidden.iter().position(|t| t.id == sub) {
+                let mut sub = self.hidden.remove(i);
+                sub.timer = Timer::Idle;
+                sub.refresh_need(now);
+                self.show(sub);
+            }
+        }
         true
     }
 
@@ -1842,7 +1860,7 @@ impl Rack {
         {
             (self.archive.remove(i).tile, Vec::new())
         } else if let Some(i) = self.hidden.iter().position(|t| t.id == id && dismissed(t)) {
-            let family = self.dismissed_family(&self.hidden[i]);
+            let family = self.family_off(&self.hidden[i], dismissed);
             (self.hidden.remove(i), family)
         } else {
             return false;
@@ -1874,7 +1892,7 @@ impl Rack {
         let Some(tile) = self.hidden.iter().find(|t| t.id == id && dismissed(t)) else {
             return false;
         };
-        let family = self.dismissed_family(tile);
+        let family = self.family_off(tile, dismissed);
         for tile in &mut self.hidden {
             if tile.id == id || family.contains(&tile.id) {
                 returned(tile);
@@ -1883,9 +1901,10 @@ impl Rack {
         true
     }
 
-    // The dismissed sub-sessions under a dismissed session, at any depth, each after its parent,
-    // which the archive lists under the session's row.
-    fn dismissed_family(&self, head: &Tile) -> Vec<TileId> {
+    // The sub-sessions off the rack under a session off the rack, at any depth, each after its
+    // parent: the dismissed ones under a dismissed session, which the archive lists under the
+    // session's row, or the snoozed ones under a snoozed session.
+    fn family_off(&self, head: &Tile, kind: fn(&Tile) -> bool) -> Vec<TileId> {
         let mut family: Vec<&str> = head
             .session()
             .and_then(|s| s.app_id.as_deref())
@@ -1894,7 +1913,7 @@ impl Rack {
         let mut ids = Vec::new();
         while let Some(t) = self.hidden.iter().find(|t| {
             !ids.contains(&t.id)
-                && dismissed(t)
+                && kind(t)
                 && t.session()
                     .and_then(|s| s.app_parent.as_deref())
                     .is_some_and(|p| family.contains(&p))
@@ -1914,15 +1933,31 @@ impl Rack {
         }
     }
 
-    /// The snoozed tiles, in the order you snoozed them.
+    /// The snoozed tiles, in the order you snoozed them. A snoozed sub-session whose parent is
+    /// snoozed too isn't listed, since it comes back with its parent.
     pub fn snoozed(&self) -> impl Iterator<Item = &Tile> {
-        self.hidden.iter().filter(|t| snoozed(t))
+        let parents: Vec<&str> = self
+            .hidden
+            .iter()
+            .filter(|t| snoozed(t))
+            .filter_map(Tile::session)
+            .filter_map(|s| s.app_id.as_deref())
+            .collect();
+        self.hidden.iter().filter(move |t| {
+            snoozed(t)
+                && !t
+                    .session()
+                    .and_then(|s| s.app_parent.as_deref())
+                    .is_some_and(|p| parents.contains(&p))
+        })
     }
 
-    /// Whether a snoozed session needs you, which the rack shows on its count of snoozed tiles
-    /// without bringing the session back.
+    /// Whether a snoozed session needs you, a sub-session that went with its parent included,
+    /// which the rack shows on its count of snoozed tiles without bringing the session back.
     pub fn snoozed_need_you(&self) -> bool {
-        self.snoozed()
+        self.hidden
+            .iter()
+            .filter(|t| snoozed(t))
             .filter_map(Tile::session)
             .any(|s| match s.state {
                 SessionState::NeedsApproval | SessionState::Unread => true,
@@ -2303,6 +2338,37 @@ mod tests {
         apply(&mut rack, "plates", prompt("More"), 6);
         rack.restore(removed);
         assert_eq!(ids(&rack), [other, plates, probe, deeper]);
+    }
+
+    #[test]
+    fn snoozing_a_session_takes_its_sub_sessions_until_its_time() {
+        let (mut rack, [plates, probe, deeper, other]) = family_rack();
+        assert!(rack.snooze(plates, Timer::later(at(10), 2), at(10)));
+        assert_eq!(ids(&rack), [other], "its sub-sessions go with it");
+        let listed: Vec<TileId> = rack.snoozed().map(|t| t.id).collect();
+        assert_eq!(listed, [plates], "the moon lists the family once");
+
+        // A sub-session that asks you something shows on the moon and stays snoozed.
+        apply(&mut rack, "deeper", stop("Which branch?"), 60);
+        assert_eq!(ids(&rack), [other]);
+        assert!(rack.snoozed_need_you());
+
+        // Two hours on, the family comes back together, nested as it was.
+        rack.tick(at(10 + 7_200));
+        assert_eq!(ids(&rack), [other, plates, probe, deeper]);
+        assert_eq!(rack.snoozed().count(), 0);
+    }
+
+    #[test]
+    fn waking_a_snoozed_session_brings_its_sub_sessions_under_it() {
+        let (mut rack, [plates, probe, deeper, other]) = family_rack();
+        rack.snooze(plates, Timer::tomorrow(at(10), 0), at(10));
+        assert!(rack.wake(plates, at(20)));
+        assert_eq!(ids(&rack), [other, plates, probe, deeper]);
+        for id in [plates, probe, deeper] {
+            assert_eq!(rack.tile(id).unwrap().timer, Timer::Idle);
+        }
+        assert_eq!(rack.snoozed().count(), 0);
     }
 
     #[test]

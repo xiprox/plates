@@ -248,6 +248,9 @@ Snoozing a tile takes it off the rack until a time, for a session you can't act 
 - A snoozed tile waits for its time whatever its session does, since you snoozed it as one you can't act on yet.
   Its session's events still keep it up to date, and a session that ends while snoozed goes for good.
 - At its time, the tile comes back time-up, where a new tile of its kind would go: a session's after its parent's family or the last session tile, and your own after your others.
+- Snoozing a session takes the sub-sessions indented under its tile along until the same time, as dismissing it does (user, 2026-12-09).
+  They come back with it, at its time or when you wake it, each under its parent.
+  The moon counts and lists only the session, and a sub-session that needs you while snoozed puts the orange dot on the count.
 - While any tile is snoozed, a violet moon with their count sits at the right of the grip band, level with the grip, its badge 8px inside the rack's border at the top and at the side, and on the docked strip, a violet moon follows the pips.
   The count takes a small orange dot while a snoozed session needs you, which leaves the session snoozed.
 - Clicking the moon lists the snoozed tiles, each with its marker as it stands now, its title, and when it comes back, on the 12-hour or 24-hour clock the OS shows you, such as "Returns 4:30 PM" or "Returns tomorrow 04:00" (user, 2026-11-16).
