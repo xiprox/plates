@@ -1,0 +1,36 @@
+Plates 0.14.2's macOS delta package: the Release workflow's delta check, and a reproduction.
+Recorded 2026-12-09.
+
+== Release run 48341521451, job "package (macos-latest, osx-arm64, ...)", step "Fetch the previous release"
+shell: /bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-09T15:53:39.9882870Z v0.14.1 has no plates osx-arm64 package: no delta packages.
+
+== v0.14.1's assets, from gh release view v0.14.1
+plates-0.14.1-osx-arm64-delta.nupkg
+plates-0.14.1-osx-arm64-full.nupkg
+plates-0.14.1-win-x64-delta.nupkg
+plates-0.14.1-win-x64-full.nupkg
+plates-osx-arm64-Portable.zip
+plates-osx-arm64-Setup.pkg
+plates-win-x64-Portable.zip
+plates-win-x64-Setup.exe
+releases.osx-arm64.json
+releases.win-x64.json
+
+== v0.14.2's assets: no osx-arm64 delta
+plates-0.14.2-osx-arm64-full.nupkg
+plates-0.14.2-win-x64-delta.nupkg
+plates-0.14.2-win-x64-full.nupkg
+plates-osx-arm64-Portable.zip
+plates-osx-arm64-Setup.pkg
+plates-win-x64-Portable.zip
+plates-win-x64-Setup.exe
+releases.osx-arm64.json
+releases.win-x64.json
+
+== The old check, run 30 times on macOS 27.2.1, gh 2.91.0, bash 3.2.57(1)-release
+bash -c 'set -o pipefail; gh release view v0.14.1 --json assets --jq ".assets[].name" | grep -qE "^plates-.+-osx-arm64-full\.nupkg$"; echo $?'
+Exit codes, counted:
+  28 0
+   2 141
+141 is 128 + 13, SIGPIPE.

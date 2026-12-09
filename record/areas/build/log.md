@@ -2,6 +2,23 @@
 
 What we found about building, versioning, and releasing Plates, newest entry first.
 
+## 2026-12-09: The Release workflow's delta check can miss the previous package, because `grep -q` breaks gh's pipe
+
+**Asked:** why did Plates 0.14.2 ship without its macOS delta package, when 0.14.1 had the full package that the delta is made from?
+
+**Expected:** a gh API error, since 0.14.1 and every release before it had both deltas.
+
+**Found:** the macOS job's "Fetch the previous release" step printed `v0.14.1 has no plates osx-arm64 package: no delta packages.`, with no error from gh ([results](results/2026-12-09-delta-check-broken-pipe.txt)).
+The step piped `gh release view --jq '.assets[].name'` into `grep -qE`, and GitHub runs the step's bash with `-e -o pipefail`.
+`grep -q` exits at its first match, and gh, if it's still writing names, then dies of SIGPIPE, so pipefail fails the whole check though grep matched.
+In each of two batches of 30 runs of the check against 0.14.1, the pipeline exited 0 28 times and 141, SIGPIPE's code, twice (measured on macOS 27.2.1 with gh 2.91.0 and bash 3.2.57, 2026-12-09).
+A Mac on 0.14.1 still updates to 0.14.2, from the full package, as [01-updates](01-updates.md) says the updater falls back to.
+
+**Changed:** the step reads gh's list into a variable first and greps the variable, and a gh call that fails prints `Couldn't read <tag>'s packages: no delta packages.` instead of claiming the package is missing.
+The changed step found 0.14.1's package in 30 runs of 30 (measured on the same Mac, 2026-12-09).
+
+**Affects:** nothing in the design; the next release makes both deltas from 0.14.2.
+
 ## 2026-11-25: Once the repository is public, a release's update feed downloads without a token
 
 **Asked:** once the repository is public, does a release's update feed download without a GitHub token, as [decision 003](../../decisions/003-releases-with-release-please-and-velopack.md) left unverified?

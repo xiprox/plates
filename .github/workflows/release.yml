@@ -137,6 +137,10 @@ jobs:
       # Delta packages are made against the previous release's full package, so fetch it
       # first. The newest release is the one just created, still empty, so this looks for
       # the newest published release other than it.
+      # A check that misses the package ships a release without its delta. grep -q stops
+      # reading at its first match, so piping gh into it can kill gh with a broken pipe,
+      # which pipefail turns into a failed check. So gh's list goes into a variable before
+      # grep reads it. (build log, 2026-12-09)
       - name: Fetch the previous release
         if: github.event_name == 'push'
         run: |
@@ -144,7 +148,9 @@ jobs:
           prev=$(gh release list --exclude-drafts --json tagName --jq '.[].tagName' | grep -vxF "$TAG" | head -n 1 || true)
           if [ -z "$prev" ]; then
             echo "First release: no delta packages."
-          elif gh release view "$prev" --json assets --jq '.assets[].name' | grep -qE "^${PACK_ID}-.+-${CHANNEL}-full\.nupkg$"; then
+          elif ! assets=$(gh release view "$prev" --json assets --jq '.assets[].name'); then
+            echo "Couldn't read $prev's packages: no delta packages."
+          elif grep -qE "^${PACK_ID}-.+-${CHANNEL}-full\.nupkg$" <<<"$assets"; then
             echo "Previous release: $prev"
             gh release download "$prev" -D Releases -p "releases.$CHANNEL.json" -p "${PACK_ID}-*-$CHANNEL-full.nupkg"
           else
