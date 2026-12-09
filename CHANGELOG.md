@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.2](https://github.com/xiprox/plates/compare/v0.14.1...v0.14.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* snoozing a session takes the sub-sessions nested under it along ([bbf3789](https://github.com/xiprox/plates/commit/bbf37899b7681e38e1919760d438515d0b0ba96d))
+
 ## [0.14.1](https://github.com/xiprox/plates/compare/v0.14.0...v0.14.1) (2026-12-09)
 
 
