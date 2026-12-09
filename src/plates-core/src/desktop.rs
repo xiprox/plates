@@ -61,11 +61,14 @@ pub struct AppSession {
     /// desktop app 5.11492.5.0, app.asar, the handler that logs
     /// `desktop_ccd_session_visibility_changed`).
     pub focused_at: Option<SystemTime>,
-    /// The app's own ID for the session this one was started from, its `spawnedFrom.sessionId`,
-    /// which the app writes for a session one of its sessions started (measured on Windows 11
-    /// 25H2, 2026-11-15, record/areas/hooks/log.md). It's `None` for a session whose
-    /// `lineageDetached` is true, which the app's sidebar shows on its own rather than under the
-    /// session that started it (seen by the user on Windows 11 25H2, 2026-11-16, the same log).
+    /// The app's own ID for the session the app's sidebar shows this one under. A session you
+    /// put under another with the sidebar's "Nest under" has that one's ID in
+    /// `displayParentSessionId`, which "Detach to top level" clears
+    /// (read in the Claude desktop app 18.35363.2 for macOS, app.asar, `setDisplayParent`; seen
+    /// by the user on macOS 27.2.1, 2026-12-09, record/areas/hooks/log.md). Otherwise it's the
+    /// session this one was started from, its `spawnedFrom.sessionId` (measured on Windows 11
+    /// 25H2, 2026-11-15, the same log), unless its `lineageDetached` is true, which the sidebar
+    /// shows on its own (seen by the user on Windows 11 25H2, 2026-11-16, the same log).
     pub parent: Option<String>,
     /// The Claude Code session the app runs the session in, its `cliSessionId`. The app can move a
     /// session to a new Claude Code session, and then lists the earlier one in
@@ -282,11 +285,16 @@ fn read_session(file: &Path, session_id: &str) -> Option<AppSession> {
             .and_then(Value::as_u64)
             .map(|ms| UNIX_EPOCH + Duration::from_millis(ms)),
         parent: v
-            .get("spawnedFrom")
-            .and_then(|s| s.get("sessionId"))
+            .get("displayParentSessionId")
             .and_then(Value::as_str)
             .filter(|id| id.starts_with("local_"))
-            .filter(|_| v.get("lineageDetached").and_then(Value::as_bool) != Some(true))
+            .or_else(|| {
+                v.get("spawnedFrom")
+                    .and_then(|s| s.get("sessionId"))
+                    .and_then(Value::as_str)
+                    .filter(|id| id.starts_with("local_"))
+                    .filter(|_| v.get("lineageDetached").and_then(Value::as_bool) != Some(true))
+            })
             .map(str::to_string),
         cli_id: text("cliSessionId"),
         pulls: pulls::links(v.get("prs")),
@@ -389,8 +397,22 @@ mod tests {
                     "spawnedFrom": { "sessionId": "local_e4c2b1b0-16ce", "sideSession": true },
                     "lineageDetached": true, "lineageDetachedBy": "user" }),
         );
-        let detached = AppSessions::new(Some(dir)).get("detached").unwrap();
+        let detached = AppSessions::new(Some(dir.clone())).get("detached").unwrap();
         assert_eq!(detached.parent, None, "the app shows it on its own");
+        write(
+            &dir,
+            "local_10.json",
+            json!({ "cliSessionId": "moved", "sessionId": "local_beef",
+                    "spawnedFrom": { "sessionId": "local_e4c2b1b0-16ce", "sideSession": true },
+                    "lineageDetached": true, "lineageDetachedBy": "user",
+                    "displayParentSessionId": "local_9ddad71c" }),
+        );
+        let moved = AppSessions::new(Some(dir)).get("moved").unwrap();
+        assert_eq!(
+            moved.parent.as_deref(),
+            Some("local_9ddad71c"),
+            "Nest under puts it under the session you chose"
+        );
         assert_eq!(session_link("local_"), None);
         assert_eq!(session_link("local_a&b=c"), None);
         assert_eq!(session_link("cse_abc"), None);

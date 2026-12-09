@@ -2,6 +2,26 @@
 
 What we found about Claude Code's hooks and the Claude desktop app, newest entry first.
 
+## 2026-12-09: The app's "Nest under" names the new parent in `displayParentSessionId`
+
+**Asked:** why did two sessions the user moved under another session in the Claude desktop app's sidebar show at top level on the rack?
+
+**Expected:** the sidebar nests a session under the session its `spawnedFrom` names unless `lineageDetached` is true, which is the rule the rack follows, so the two agree ([2026-11-16 entry](#2026-11-16-the-app-shows-a-session-detached-from-its-parent-on-its-own)).
+
+**Found:** on the Mac, the user detached two sub-sessions of one session to top level, then moved both under a new session titled "Orchestrator" with the sidebar's "Nest under".
+The sidebar showed them under Orchestrator, and the rack showed them at top level (seen by the user on macOS 27.2.1, Claude desktop app 18.35363.2, 2026-12-09).
+Each one's file still names the session that started it in `spawnedFrom`, holds `lineageDetached` true, and holds Orchestrator's app ID in `displayParentSessionId`, a field the rack didn't read ([results/2026-12-09-nest-under.txt](results/2026-12-09-nest-under.txt)).
+They're the only 2 of the Mac's 299 session files that hold it.
+In the app's code, `setDisplayParent` writes the field, and `detachFromParent`, which "Detach to top level" calls, clears it for a session moved this way as well as for a sub-session it detaches from the session that started it (read in the Claude desktop app 18.35363.2 for macOS, app.asar, `setDisplayParent` and `detachFromParent`).
+The app refuses to move a sub-session that's still attached to the session that started it, with "Detach this session before you move it.", so no sub-session holds the field while it's still attached to its `spawnedFrom` session (read in the same file, `Iue`).
+Whether the sidebar shows every session with the field under the session the field names is unverified, for example when that session is archived.
+We saw it for these 2, and archiving Orchestrator and looking at the sidebar would settle it.
+Whether the Windows app writes the same field is unverified, and nesting a session on the PC and reading its file would settle it.
+
+**Changed:** the rack takes a session's parent from `displayParentSessionId` when the file has one, and from `spawnedFrom` otherwise.
+
+**Affects:** [01-claude-code-hooks](01-claude-code-hooks.md#titles-and-summaries).
+
 ## 2026-12-04: The first Remote Control ID of a PC session opens an archived copy on the Mac, and the Mac's app adds each new ID to the end
 
 **Asked:** which of a session's `bridgeSessionIds` opens the session live in another computer's Claude desktop app?

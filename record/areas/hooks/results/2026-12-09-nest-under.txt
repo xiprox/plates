@@ -1,0 +1,19 @@
+How the Claude desktop app records a session you put under another with the sidebar's "Nest under".
+Measured on macOS 27.2.1, 2026-12-09, Claude desktop app 18.35363.2.
+
+The session files that hold displayParentSessionId, with their parent fields:
+  sessionId: local_018e5fdc-ae94-42e9-8677-d8ce6481d4e3
+    lineageDetached: True  lineageDetachedBy: user
+    spawnedFrom.sessionId: local_553fa564-8a7f-41ac-a7d9-7c18f643ea42  sideSession: True
+    displayParentSessionId: local_9ddad71c-be4d-4a72-9cd0-1b61d0d081e1
+  sessionId: local_443fc722-e5c8-435f-a06f-d0cc1acff2b9
+    lineageDetached: True  lineageDetachedBy: user
+    spawnedFrom.sessionId: local_553fa564-8a7f-41ac-a7d9-7c18f643ea42  sideSession: True
+    displayParentSessionId: local_9ddad71c-be4d-4a72-9cd0-1b61d0d081e1
+  of 299 session files
+
+Excerpts from /Applications/Claude.app/Contents/Resources/app.asar (minified; local names such as Iue change between builds):
+  setDisplayParent(e,t){let n=Iue(this.sessions,e,t);n.displayParentSessionId=t,Y.r(this.persistence,this.sessionTable,n),this.emitSessionUpdated(n)}
+  if(n!==void 0&&r.spawnedFrom?.sideSession&&!r.lineageDetached)throw Error("Detach this session before you move it.")
+  function Rue(e,t){e.lineageDetached=!0,e.lineageDetachedBy=t,e.displayParentSessionId=void 0
+  r==="user"&&i.displayParentSessionId?this.setDisplayParent(e,void 0)
